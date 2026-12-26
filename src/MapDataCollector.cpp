@@ -37,8 +37,8 @@ namespace Atlas
         }
         const auto day = static_cast<int>(cal->GetDay());
         const auto year = static_cast<int>(cal->GetYear());
-        const char* month = cal->GetMonthName();
-        if (!month || month[0] == '\0') {
+        std::string month = cal->GetMonthName();
+        if (month.empty()) {
             month = "Last Seed";
         }
 
@@ -50,7 +50,7 @@ namespace Atlas
         }
 
         char buf[96]{};
-        std::snprintf(buf, sizeof(buf), "%d%s of %s, 4E %d", day, suffix, month, year);
+        std::snprintf(buf, sizeof(buf), "%d%s of %s, 4E %d", day, suffix, month.c_str(), year);
         return std::string(buf);
     }
 
@@ -154,12 +154,15 @@ namespace Atlas
         nlohmann::json doors = nlohmann::json::array();
 
         if (isInterior && cell) {
-            cell->ForEachReference([&](RE::TESObjectREFR& ref) {
-                const auto pos = ref.GetPosition();
-                if (ref.extraList.HasType<RE::ExtraTeleport>()) {
+            cell->ForEachReference([&](RE::TESObjectREFR* ref) {
+                if (!ref) {
+                    return RE::BSContainer::ForEachResult::kContinue;
+                }
+                const auto pos = ref->GetPosition();
+                if (ref->extraList.HasType<RE::ExtraTeleport>()) {
                     minZ = std::min(minZ, pos.z);
                     maxZ = std::max(maxZ, pos.z);
-                    const char* dname = ref.GetName();
+                    const char* dname = ref->GetName();
                     doors.push_back({
                         { "name", (dname && dname[0] != '\0') ? dname : "Door" },
                         { "x", pos.x },
