@@ -5,6 +5,26 @@
 
 namespace Atlas
 {
+    namespace
+    {
+        RE::UI::Create_t* g_originalMapMenuCreator = nullptr;
+
+        RE::IMenu* InterceptMapMenuCreate()
+        {
+            if (auto* tasks = SKSE::GetTaskInterface()) {
+                tasks->AddTask([]() {
+                    auto& mgr = AtlasManager::GetSingleton();
+                    if (!mgr.IsOpen()) {
+                        mgr.Open();
+                    }
+                });
+            }
+            // Returning nullptr prevents vanilla MapMenu from ever opening or
+            // switching PlayerCamera into MapCamera (fixes 1st-person arms in 3rd-person bug).
+            return nullptr;
+        }
+    }
+
     AtlasManager& AtlasManager::GetSingleton()
     {
         static AtlasManager instance;
@@ -27,11 +47,19 @@ namespace Atlas
 
         prisma_->Hide(view_);
 
+        // Cleanly intercept vanilla MapMenu before it is ever constructed
+        if (Settings::GetSingleton().interceptVanillaMap) {
+            if (auto* ui = RE::UI::GetSingleton()) {
+                if (auto it = ui->menuMap.find(RE::MapMenu::MENU_NAME); it != ui->menuMap.end()) {
+                    g_originalMapMenuCreator = it->second.create;
+                    it->second.create = &InterceptMapMenuCreate;
+                    logger::info("Intercepted vanilla MapMenu creator cleanly (camera-safe).");
+                }
+            }
+        }
+
         if (auto* inputMgr = RE::BSInputDeviceManager::GetSingleton()) {
             inputMgr->AddEventSink(this);
-        }
-        if (auto* ui = RE::UI::GetSingleton()) {
-            ui->AddEventSink<RE::MenuOpenCloseEvent>(this);
         }
 
         logger::info("Atlas initialized successfully with PrismaUI view {}", view_);
@@ -70,6 +98,13 @@ namespace Atlas
             return;
         }
 
+        // If opened from the Tab TweenMenu, close TweenMenu cleanly first
+        if (auto* ui = RE::UI::GetSingleton(); ui && ui->IsMenuOpen(RE::TweenMenu::MENU_NAME)) {
+            if (auto* queue = RE::UIMessageQueue::GetSingleton()) {
+                queue->AddMessage(RE::TweenMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
+            }
+        }
+
         isOpen_ = true;
         PushLiveSnapshot();
         prisma_->Show(view_);
@@ -100,22 +135,9 @@ namespace Atlas
         }
     }
 
-    RE::BSEventNotifyControl AtlasManager::ProcessEvent(const RE::MenuOpenCloseEvent* a_event,
+    RE::BSEventNotifyControl AtlasManager::ProcessEvent(const RE::MenuOpenCloseEvent*,
         RE::BSTEventSource<RE::MenuOpenCloseEvent>*)
     {
-        if (!a_event || !Settings::GetSingleton().interceptVanillaMap) {
-            return RE::BSEventNotifyControl::kContinue;
-        }
-
-        if (a_event->opening && a_event->menuName == RE::MapMenu::MENU_NAME) {
-            if (auto* queue = RE::UIMessageQueue::GetSingleton()) {
-                queue->AddMessage(RE::MapMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
-            }
-            if (auto* tasks = SKSE::GetTaskInterface()) {
-                tasks->AddTask([]() { AtlasManager::GetSingleton().Open(); });
-            }
-        }
-
         return RE::BSEventNotifyControl::kContinue;
     }
 
@@ -126,7 +148,9 @@ namespace Atlas
             return RE::BSEventNotifyControl::kContinue;
         }
 
-        const auto toggleKey = Settings::GetSingleton().toggleKey;
+        const auto& cfg = Settings::GetSingleton();
+        const auto toggleKey = cfg.toggleKey;
+
         for (auto* ev = *a_event; ev; ev = ev->next) {
             if (ev->eventType != RE::INPUT_EVENT_TYPE::kButton) {
                 continue;
@@ -140,8 +164,10 @@ namespace Atlas
             if (scanCode == toggleKey) {
                 if (isOpen_) {
                     Close();
-                } else if (auto* ui = RE::UI::GetSingleton(); ui && !ui->GameIsPaused() && !ui->IsMenuOpen(RE::Console::MENU_NAME)) {
-                    Open();
+                } else if (!cfg.interceptVanillaMap || toggleKey != 50 /* M handled by MapMenu intercept */) {
+                    if (auto* ui = RE::UI::GetSingleton(); ui && !ui->GameIsPaused() && !ui->IsMenuOpen(RE::Console::MENU_NAME)) {
+                        Open();
+                    }
                 }
             } else if (isOpen_ && (scanCode == 1 /* Esc */ || scanCode == 15 /* Tab */)) {
                 Close();
