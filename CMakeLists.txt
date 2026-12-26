@@ -1,0 +1,41 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(Atlas VERSION 0.1.0 LANGUAGES CXX)
+
+find_package(CommonLibSSE CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+find_path(SIMPLEINI_INCLUDE_DIRS "SimpleIni.h" REQUIRED)
+
+set(headers
+    src/PCH.h
+    src/PrismaUI_API.h
+    src/Settings.h
+    src/CustomPinStore.h
+    src/MapDataCollector.h
+    src/AtlasManager.h
+)
+
+set(sources
+    src/Settings.cpp
+    src/CustomPinStore.cpp
+    src/MapDataCollector.cpp
+    src/AtlasManager.cpp
+    src/main.cpp
+)
+
+add_commonlibsse_plugin(${PROJECT_NAME}
+    AUTHOR "viryle"
+    SOURCES ${headers} ${sources}
+)
+
+target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
+target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
+
+target_include_directories(${PROJECT_NAME} PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${SIMPLEINI_INCLUDE_DIRS}"
+)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    nlohmann_json::nlohmann_json
+)

@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atlas — Skyrim Interactive Parchment Map</title>
+  <style>
+    /* 100% Offline Self-Contained Stylesheet for Prisma UI (Zero External CDN Dependencies) */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #1a120b; color: #26180d;
+      font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
+      user-select: none;
+    }
+    button, input { font-family: inherit; }
+    button { cursor: pointer; background: none; border: none; padding: 0; color: inherit; }
+    .hidden { display: none !important; }
+    .small-caps { font-variant: small-caps; letter-spacing: 0.1em; }
+
+    /* Layout */
+    .app-root { width: 100%; height: 100%; display: flex; flex-direction: column; }
+    .workspace { flex: 1; display: flex; position: relative; min-height: 0; overflow: hidden; }
+    #map-viewport { flex: 1; position: relative; min-width: 0; cursor: grab; background: #cbb082; overflow: hidden; }
+    #map-viewport.grabbing { cursor: grabbing; }
+    #skyrim-svg { width: 100%; height: 100%; display: block; }
+
+    /* Surfaces */
+    .leather-binding {
+      background: linear-gradient(90deg, #3b2414 0%, #54341d 14%, #2d1a0d 28%, #472b17 100%);
+      box-shadow: -6px 0 24px rgba(10, 5, 2, 0.72), inset 1px 0 0 rgba(215, 175, 118, 0.22);
+    }
+    .vellum-sheet {
+      background:
+        radial-gradient(ellipse at 18% 12%, rgba(255, 250, 236, 0.55), transparent 58%),
+        radial-gradient(ellipse at 85% 92%, rgba(134, 92, 46, 0.28), transparent 64%),
+        linear-gradient(165deg, #efe1c4 0%, #e4ce9f 52%, #d7bc8a 100%);
+      box-shadow: inset 0 0 32px rgba(88, 54, 22, 0.34), inset 0 0 4px rgba(52, 30, 10, 0.45);
+    }
+    .double-ink-frame {
+      border: 1.5px solid #6b4a27;
+      outline: 1px solid rgba(107, 74, 39, 0.55);
+      outline-offset: -4px;
+    }
+
+    /* Buttons & Controls */
+    .wax-btn {
+      background: linear-gradient(180deg, #982c22 0%, #731b13 100%);
+      border: 1px solid #4c110b; color: #faeed5;
+      box-shadow: inset 0 1px 0 rgba(255, 212, 195, 0.28), 0 2px 6px rgba(24, 10, 5, 0.45);
+      transition: all 0.15s ease;
+    }
+    .wax-btn:hover:not(:disabled) { background: linear-gradient(180deg, #ad3429 0%, #832118 100%); }
+    .wax-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .ink-btn {
+      background: linear-gradient(180deg, rgba(244, 232, 205, 0.92) 0%, rgba(222, 200, 158, 0.92) 100%);
+      border: 1px solid #6b4a27; color: #26180d;
+      box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.65), 0 2px 5px rgba(24, 12, 4, 0.35);
+      transition: all 0.15s ease;
+    }
+    .ink-btn:hover { background: linear-gradient(180deg, #f9efd8 0%, #e5cfa3 100%); }
+    .ink-btn-active {
+      background: linear-gradient(180deg, #8f281e 0%, #6d1b13 100%);
+      border-color: #4a110b; color: #faeed5;
+    }
+    .ink-btn-active:hover { background: linear-gradient(180deg, #a33126 0%, #7c2017 100%); }
+
+    /* Top-left floating HUD */
+    .top-left-hud { position: absolute; top: 14px; left: 14px; z-index: 20; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+    .hud-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .mode-switch { display: flex; align-items: center; overflow: hidden; box-shadow: 0 3px 10px rgba(18, 9, 3, 0.35); }
+    .mode-switch button { padding: 5px 12px; font-size: 12px; font-weight: bold; }
+    .mode-switch button + button { border-left: 1px solid rgba(107, 74, 39, 0.5); }
+    .layer-toggle { padding: 5px 10px; font-size: 12px; }
+    .date-stamp {
+      padding: 4px 10px; background: rgba(239, 225, 196, 0.84);
+      border: 1px solid rgba(107, 74, 39, 0.45); font-size: 12px; color: #4a2f16;
+    }
+    .compass-pill {
+      padding: 6px 12px; display: flex; align-items: center; gap: 10px; font-size: 12px;
+      box-shadow: 0 3px 10px rgba(18, 9, 3, 0.35);
+    }
+
+    /* Floor Switcher */
+    #floor-switcher { padding: 10px; width: 196px; box-shadow: 0 6px 18px rgba(18, 9, 3, 0.45); }
+    .floor-hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(107, 74, 39, 0.4); padding-bottom: 4px; margin-bottom: 6px; font-size: 11px; font-weight: bold; color: #4a2612; }
+    #floor-buttons { display: flex; flex-direction: column; gap: 4px; }
+    .floor-btn { width: 100%; text-align: left; padding: 5px 8px; font-size: 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+
+    /* Zoom Controls */
+    .zoom-stack { position: absolute; bottom: 16px; left: 16px; z-index: 20; display: flex; flex-direction: column; gap: 4px; }
+    .zoom-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: bold; }
+
+    /* Pull-Tab */
+    #sidebar-pull-tab {
+      position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 20;
+      border: 2px solid #261409; border-right: none; border-radius: 4px 0 0 4px;
+      padding: 16px 8px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+      font-size: 12px; font-weight: bold; color: #f2dfc0;
+    }
+
+    /* Location Popover */
+    #location-popover {
+      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 20;
+      padding: 16px; width: 290px; max-width: calc(100% - 96px); text-align: center;
+      box-shadow: 0 12px 32px rgba(14, 7, 2, 0.65);
+    }
+    .pop-close { position: absolute; top: 8px; right: 10px; font-size: 18px; font-weight: bold; color: #6b4a27; }
+    .pop-close:hover { color: #8b231a; }
+
+    /* Pin Modal */
+    #pin-modal {
+      position: absolute; inset: 0; z-index: 30; background: rgba(20, 13, 7, 0.56);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .pin-modal-box { padding: 20px; width: 320px; max-width: 100%; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72); }
+    .pin-input {
+      margin-top: 4px; width: 100%; padding: 6px 10px; font-size: 12px;
+      background: #f9f0dc; border: 1px solid #6b4a27; color: #26180d; outline: none;
+    }
+    .pin-input:focus { border-color: #8b231a; }
+    .color-row { margin-top: 6px; display: flex; align-items: center; gap: 10px; }
+    .pin-color-opt { width: 24px; height: 24px; border-radius: 999px; border: 2px solid transparent; }
+
+    /* Right Leather Folio Sidebar */
+    #quest-sidebar {
+      width: 336px; max-width: 90vw; padding: 10px 10px 10px 16px;
+      display: flex; flex-direction: column; z-index: 20; flex-shrink: 0;
+    }
+    .folio-inner { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; }
+    .folio-tabs {
+      display: flex; align-items: center; border-bottom: 1px solid rgba(107, 74, 39, 0.45);
+      padding: 16px 16px 0; gap: 4px; flex-shrink: 0;
+    }
+    .folio-tab {
+      flex: 1; padding-bottom: 8px; font-size: 12px; font-weight: bold;
+      border-bottom: 2px solid transparent; color: #5e4124;
+    }
+    .folio-tab.active { border-bottom-color: #8b231a; color: #6e1911; }
+    .folio-search-wrap { padding: 12px 16px 8px; flex-shrink: 0; position: relative; }
+    .folio-search {
+      width: 100%; padding: 6px 24px 6px 28px; font-size: 12px;
+      background: rgba(247, 236, 212, 0.8); border: 1px solid rgba(107, 74, 39, 0.65);
+      color: #26180d; outline: none;
+    }
+    .folio-search:focus { border-color: #8b231a; }
+    .filter-strip {
+      padding: 0 16px 10px; border-bottom: 1px solid rgba(107, 74, 39, 0.35);
+      display: flex; align-items: center; justify-content: space-between; font-size: 11px; flex-shrink: 0;
+    }
+    .filter-link { color: #5e4124; }
+    .filter-link.active { color: #8b231a; font-weight: bold; text-decoration: underline; text-underline-offset: 4px; }
+
+    /* 15-Icon Filter Grid */
+    #location-filters { padding: 0 16px 10px; border-bottom: 1px solid rgba(107, 74, 39, 0.35); flex-shrink: 0; }
+    #location-type-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 8px 0; }
+    .icon-filter-tile {
+      height: 32px; display: flex; align-items: center; justify-content: center;
+      border: 1px solid rgba(107, 74, 39, 0.35); background: rgba(248, 240, 222, 0.55); color: #26180d;
+    }
+    .icon-filter-tile.active { background: rgba(139, 35, 26, 0.13); border-color: #8b231a; color: #6e1911; }
+    .icon-filter-tile.inactive { opacity: 0.35; background: transparent; border-color: rgba(107, 74, 39, 0.2); }
+
+    /* Folio List & Cards */
+    #sidebar-list { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+    #sidebar-list::-webkit-scrollbar { width: 5px; }
+    #sidebar-list::-webkit-scrollbar-thumb { background: rgba(107, 74, 39, 0.42); }
+    .ink-card {
+      padding: 10px 12px; cursor: pointer;
+      background: rgba(247, 238, 217, 0.52); border: 1px solid rgba(107, 74, 39, 0.42);
+    }
+    .ink-card:hover { background: rgba(252, 245, 228, 0.8); border-color: rgba(139, 35, 26, 0.55); }
+    .ink-card-active {
+      padding: 10px 12px; cursor: pointer;
+      background: rgba(254, 248, 232, 0.92); border: 1px solid #8b231a;
+      box-shadow: inset 0 0 10px rgba(139, 35, 26, 0.1);
+    }
+    .diamond-check {
+      width: 14px; height: 14px; transform: rotate(45deg);
+      border: 1.5px solid #6b4a27; background: rgba(247, 238, 217, 0.7);
+      display: inline-block; flex-shrink: 0;
+    }
+    .diamond-check.checked {
+      border-color: #6b1710; background: #8b231a;
+      box-shadow: 0 0 0 2px rgba(239, 225, 196, 0.9), 0 0 0 3px rgba(139, 35, 26, 0.45);
+    }
+
+    /* Bottom Skyrim Keybind Bar */
+    .keybar {
+      background: #23170e; border-top: 1px solid #6e4c28; padding: 6px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px 18px; font-size: 12px; color: #e8d6b3; z-index: 30; flex-shrink: 0;
+    }
+    .keybar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+    .keybar kbd {
+      padding: 2px 6px; background: #382517; border: 1px solid #7c5b34;
+      color: #f5e6c8; font-family: sans-serif; font-size: 11px; margin-right: 4px;
+    }
+
+    /* Toast */
+    #bridge-toast {
+      position: absolute; top: 14px; right: 14px; z-index: 30;
+      padding: 8px 14px; max-width: 280px; font-size: 12px;
+      box-shadow: 0 6px 18px rgba(16, 8, 3, 0.45);
+    }
+
+    .vignette-overlay {
+      position: absolute; inset: 0; z-index: 10; pointer-events: none;
+      box-shadow: inset 0 0 95px rgba(38, 22, 8, 0.62), inset 0 0 22px rgba(24, 12, 4, 0.5);
+    }
+
+    @keyframes questPulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.45); opacity: 0.25; } }
+    .quest-pulse { transform-box: fill-box; transform-origin: center; animation: questPulse 2s ease-in-out infinite; }
+    @keyframes questBob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
+    .quest-bob { animation: questBob 1.7s ease-in-out infinite; }
+    .map-marker, .waypoint-pin { cursor: pointer; }
+    .map-marker:hover, .waypoint-pin:hover { filter: drop-shadow(0 0 6px rgba(139, 35, 26, 0.8)); }
+  </style>
+</head>
+<body>
+  <div class="app-root">
+    <div class="workspace">
+      <main id="map-viewport">
+        <svg id="skyrim-svg" viewBox="0 0 1200 820" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <filter id="parchment-grain" x="0%" y="0%" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.032" numOctaves="5" seed="17" result="noise" />
+              <feColorMatrix type="matrix" values="0 0 0 0 0.70 0 0 0 0 0.54 0 0 0 0 0.34 0 0 0 0.17 0" in="noise" result="coloredNoise" />
+              <feComposite operator="over" in="coloredNoise" in2="SourceGraphic" />
+            </filter>
+            <filter id="ink-edge">
+              <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="4" result="turb" />
+              <feDisplacementMap in="SourceGraphic" in2="turb" scale="2.6" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+            <radialGradient id="parchment-bg" cx="50%" cy="48%" r="65%">
+              <stop offset="0%" stop-color="#f2e4c7" />
+              <stop offset="55%" stop-color="#e5ce9f" />
+              <stop offset="88%" stop-color="#d0b17d" />
+              <stop offset="100%" stop-color="#b7915b" />
+            </radialGradient>
+            <linearGradient id="sea-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#a5b2a8" stop-opacity="0.72" />
+              <stop offset="55%" stop-color="#b7bfb0" stop-opacity="0.56" />
+              <stop offset="100%" stop-color="#d5c6a3" stop-opacity="0.18" />
+            </linearGradient>
+            <linearGradient id="snow-tint" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#f8f5ec" stop-opacity="0.58" />
+              <stop offset="100%" stop-color="#e6d6b8" stop-opacity="0.04" />
+            </linearGradient>
+            <pattern id="sea-waves" width="44" height="18" patternUnits="userSpaceOnUse">
+              <path d="M 2 9 Q 11 5, 20 9 T 38 9" fill="none" stroke="#5a6a64" stroke-width="0.9" stroke-opacity="0.34" />
+            </pattern>
+            <pattern id="marsh-dots" width="16" height="16" patternUnits="userSpaceOnUse">
+              <path d="M 2 10 L 8 10 M 10 5 L 14 5" stroke="#5d6245" stroke-width="0.9" stroke-opacity="0.35" />
+            </pattern>
+            <filter id="marker-shadow" x="-40%" y="-40%" width="180%" height="180%">
+              <feDropShadow dx="0" dy="1.4" stdDeviation="1.1" flood-color="#241407" flood-opacity="0.48" />
+            </filter>
+          </defs>
+
+          <!-- World Map -->
+          <g id="map-world">
+            <rect x="-300" y="-250" width="1800" height="1320" fill="url(#parchment-bg)" filter="url(#parchment-grain)" />
+            <g stroke="#7c5b34" stroke-opacity="0.14" stroke-width="0.8" fill="none">
+              <line x1="0" y1="150" x2="1200" y2="150" /><line x1="0" y1="350" x2="1200" y2="350" />
+              <line x1="0" y1="550" x2="1200" y2="550" /><line x1="0" y1="730" x2="1200" y2="730" />
+              <line x1="200" y1="0" x2="200" y2="820" /><line x1="450" y1="0" x2="450" y2="820" />
+              <line x1="700" y1="0" x2="700" y2="820" /><line x1="950" y1="0" x2="950" y2="820" />
+            </g>
+            <path d="M -120 -120 L 1320 -120 L 1320 235 C 1220 225, 1140 245, 1080 225 C 1030 210, 995 190, 955 182 C 920 175, 900 135, 868 142 C 835 150, 815 190, 775 182 C 730 172, 690 142, 640 156 C 590 170, 560 150, 520 165 C 478 180, 460 222, 415 215 C 375 208, 355 162, 315 170 C 278 178, 260 220, 215 208 C 172 196, 130 238, 70 232 C 15 225, -45 250, -120 245 Z" fill="url(#sea-grad)" />
+            <path d="M -120 -120 L 1320 -120 L 1320 235 C 1220 225, 1140 245, 1080 225 C 1030 210, 995 190, 955 182 C 920 175, 900 135, 868 142 C 835 150, 815 190, 775 182 C 730 172, 690 142, 640 156 C 590 170, 560 150, 520 165 C 478 180, 460 222, 415 215 C 375 208, 355 162, 315 170 C 278 178, 260 220, 215 208 C 172 196, 130 238, 70 232 C 15 225, -45 250, -120 245 Z" fill="url(#sea-waves)" />
+            <path d="M -80 242 C 15 238, 65 232, 120 228 C 175 224, 198 198, 232 208 C 272 220, 285 175, 322 170 C 362 164, 378 210, 418 215 C 462 220, 480 178, 522 165 C 562 152, 592 170, 640 156 C 690 142, 730 172, 775 182 C 815 190, 835 150, 868 142 C 900 135, 920 175, 955 182 C 995 190, 1030 210, 1080 225 C 1140 245, 1220 225, 1280 235" fill="none" stroke="#4f3720" stroke-width="2.1" filter="url(#ink-edge)" />
+            <path d="M 460 175 Q 680 140, 960 185 L 980 310 Q 750 320, 540 295 Z" fill="url(#snow-tint)" />
+            <path d="M 355 230 Q 445 215, 495 275 Q 480 340, 395 335 Q 340 315, 355 230 Z" fill="url(#marsh-dots)" />
+            <path d="M 428 575 C 455 560, 505 568, 524 590 C 538 606, 512 630, 476 626 C 440 622, 412 595, 428 575 Z" fill="#9aa99e" fill-opacity="0.68" stroke="#534230" stroke-width="1.2" />
+            <path d="M 885 600 C 920 582, 982 586, 1004 612 C 1018 630, 988 656, 945 654 C 902 652, 868 622, 885 600 Z" fill="#9aa99e" fill-opacity="0.68" stroke="#534230" stroke-width="1.2" />
+            <g fill="none" stroke="#758881" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.78">
+              <path d="M 520 590 C 550 572, 565 548, 588 525 C 618 495, 645 452, 682 428 C 735 394, 792 385, 845 362 C 888 342, 922 315, 948 258" />
+              <path d="M 185 480 C 218 450, 232 405, 268 370 C 300 338, 326 290, 344 218" />
+              <path d="M 412 378 C 425 330, 442 280, 456 212" />
+              <path d="M 890 612 C 858 560, 846 502, 868 446 C 885 402, 912 372, 932 328" />
+            </g>
+            <g id="forests-layer" pointer-events="none"></g>
+            <g id="mountains-layer" stroke="#4f3721" fill="#d9c39a" stroke-width="1.15" stroke-linejoin="round" pointer-events="none"></g>
+            <g id="layer-borders" fill="none" stroke="#8b231a" stroke-width="1.25" stroke-dasharray="5 4.5" stroke-opacity="0.5">
+              <path d="M 332 215 L 365 340 L 295 390" /><path d="M 295 390 L 340 500 L 315 620" />
+              <path d="M 485 182 L 505 335 L 430 390" /><path d="M 340 500 L 460 545 L 615 535 L 705 465 L 690 365 L 505 335" />
+              <path d="M 615 535 L 665 655 L 650 748" /><path d="M 730 175 L 718 310 L 690 365" />
+              <path d="M 718 310 L 845 300 L 975 268" /><path d="M 705 465 L 820 505 L 955 495 L 1105 510" />
+            </g>
+            <g id="layer-hold-labels" fill="#4f3218" fill-opacity="0.65" text-anchor="middle" pointer-events="none">
+              <text x="240" y="295" font-size="14" letter-spacing="3" class="small-caps">Haafingar</text>
+              <text x="415" y="305" font-size="13" letter-spacing="2.5" class="small-caps">Hjaalmarch</text>
+              <text x="615" y="258" font-size="13" letter-spacing="3" class="small-caps">The Pale</text>
+              <text x="845" y="235" font-size="13" letter-spacing="2.5" class="small-caps">Winterhold</text>
+              <text x="210" y="515" font-size="14" letter-spacing="3" class="small-caps">The Reach</text>
+              <text x="530" y="425" font-size="16" letter-spacing="4" class="small-caps">Whiterun</text>
+              <text x="920" y="420" font-size="14" letter-spacing="3" class="small-caps">Eastmarch</text>
+              <text x="465" y="672" font-size="14" letter-spacing="3" class="small-caps">Falkreath</text>
+              <text x="900" y="688" font-size="14" letter-spacing="3" class="small-caps">The Rift</text>
+              <text x="545" y="96" font-size="16" letter-spacing="6" font-style="italic" fill="#465854" fill-opacity="0.58">SEA OF GHOSTS</text>
+            </g>
+            <g id="layer-roads" fill="none" stroke="#6f4824" stroke-width="1.65" stroke-dasharray="4.5 3.5" stroke-linecap="round" stroke-opacity="0.68">
+              <path d="M 285 215 Q 268 250, 260 272 Q 332 308, 410 342 Q 485 385, 575 452" />
+              <path d="M 260 272 Q 212 360, 198 430 Q 178 468, 152 486" />
+              <path d="M 575 452 Q 465 446, 365 456 Q 262 470, 152 486" />
+              <path d="M 575 452 Q 570 505, 562 536 Q 552 585, 535 612 Q 485 636, 442 642" />
+              <path d="M 535 612 Q 648 615, 738 594 Q 845 592, 1004 612" />
+              <path d="M 575 452 Q 690 426, 795 382 Q 870 356, 922 332" />
+              <path d="M 922 332 Q 885 265, 868 175" /><path d="M 922 332 Q 770 250, 622 182" />
+              <path d="M 922 332 Q 960 442, 982 525 Q 1002 572, 1004 612" />
+            </g>
+            <g transform="translate(995, 92)" opacity="0.76" pointer-events="none">
+              <circle cx="0" cy="0" r="36" fill="none" stroke="#4f3720" stroke-width="1.2" />
+              <circle cx="0" cy="0" r="30" fill="none" stroke="#4f3720" stroke-width="0.6" stroke-dasharray="2 3" />
+              <polygon points="0,-45 7,-7 0,-13 -7,-7" fill="#8b231a" stroke="#3c1b0e" stroke-width="0.8" />
+              <polygon points="0,45 6,7 0,13 -6,7" fill="#4f3720" />
+              <polygon points="45,0 7,6 13,0 7,-6" fill="#4f3720" />
+              <polygon points="-45,0 -7,6 -13,0 -7,-6" fill="#4f3720" />
+              <circle cx="0" cy="0" r="4" fill="#efe1c4" stroke="#4f3720" stroke-width="1.2" />
+              <text x="0" y="-50" text-anchor="middle" font-size="12" font-weight="bold" fill="#6e1911">N</text>
+              <text x="0" y="59" text-anchor="middle" font-size="11" fill="#4f3720">S</text>
+              <text x="55" y="4" text-anchor="middle" font-size="11" fill="#4f3720">E</text>
+              <text x="-55" y="4" text-anchor="middle" font-size="11" fill="#4f3720">W</text>
+            </g>
+            <g id="markers-layer"></g>
+            <g id="quest-arrows-layer"></g>
+            <g id="waypoint-layer"></g>
+            <g id="player-layer"></g>
+          </g>
+
+          <!-- Local Map -->
+          <g id="local-world" style="display:none">
+            <rect x="-300" y="-250" width="1800" height="1320" fill="url(#parchment-bg)" filter="url(#parchment-grain)" />
+            <g id="local-blueprint-layer"></g>
+            <g id="local-doors-layer"></g>
+            <g id="local-waypoints-layer"></g>
+            <g id="local-player-layer"></g>
+          </g>
+        </svg>
+
+        <div class="vignette-overlay"></div>
+
+        <!-- Top-Left Controls -->
+        <div class="top-left-hud">
+          <div class="hud-row">
+            <div class="vellum-sheet double-ink-frame mode-switch">
+              <button id="mode-world-btn" class="ink-btn-active small-caps">World</button>
+              <button id="mode-local-btn" class="small-caps">Local [L]</button>
+            </div>
+            <div id="world-layer-toggles" class="hud-row">
+              <button data-layer="borders" class="layer-toggle ink-btn ink-btn-active small-caps">Holds</button>
+              <button data-layer="roads" class="layer-toggle ink-btn ink-btn-active small-caps">Roads</button>
+              <button data-layer="undiscovered" class="layer-toggle ink-btn small-caps">Unexplored</button>
+            </div>
+          </div>
+
+          <div class="date-stamp">
+            <strong id="player-hold-label">Whiterun Hold</strong> &middot; <em id="ingame-date">17th of Last Seed, 4E 201</em>
+          </div>
+
+          <div id="hud-waypoint-pill" class="hidden vellum-sheet double-ink-frame compass-pill">
+            <span style="display:flex;align-items:center;gap:6px;font-weight:bold;">
+              <span id="hud-waypoint-dot" style="width:10px;height:10px;border-radius:999px;background:#8b231a;display:inline-block;"></span>
+              <span id="hud-waypoint-label">Compass Target</span>
+            </span>
+            <button id="hud-clear-compass-btn" style="font-size:11px;font-weight:bold;color:#8b231a;">Unset</button>
+          </div>
+
+          <div id="floor-switcher" class="hidden vellum-sheet double-ink-frame">
+            <div class="floor-hdr"><span class="small-caps">Floor Layers</span><span>[ / ]</span></div>
+            <div id="floor-buttons"></div>
+            <label style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(107,74,39,0.3);display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;">
+              <input id="toggle-ghost-floors" type="checkbox" checked />
+              <span>Ghost other floors</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Collapsed Right Pull-Tab -->
+        <button id="sidebar-pull-tab" class="hidden leather-binding" title="Open Journal Folio [J]">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e0b86b" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+          <span class="small-caps" style="writing-mode:vertical-rl;text-orientation:mixed;">Journal [J]</span>
+        </button>
+
+        <!-- Zoom Controls -->
+        <div class="zoom-stack">
+          <button id="btn-center-player" class="ink-btn zoom-btn" title="Center on Dragonborn">&#8982;</button>
+          <button id="btn-zoom-in" class="ink-btn zoom-btn" title="Zoom In">+</button>
+          <button id="btn-zoom-out" class="ink-btn zoom-btn" title="Zoom Out">&minus;</button>
+          <button id="btn-reset-view" class="ink-btn zoom-btn" title="Reset View">&#8634;</button>
+        </div>
+
+        <!-- Location Card -->
+        <div id="location-popover" class="hidden vellum-sheet double-ink-frame">
+          <button id="pop-close" class="pop-close">&times;</button>
+          <div style="display:flex;align-items:center;justify-content:center;gap:8px;color:#6b4a27;">
+            <span>&#10086;</span>
+            <h2 id="pop-name" class="small-caps" style="margin:0;font-size:16px;color:#26180d;">Whiterun</h2>
+            <span>&#10086;</span>
+          </div>
+          <p id="pop-hold" style="margin:3px 0 0;font-size:12px;color:#5d3f22;"></p>
+          <p id="pop-desc" style="margin:8px 0 0;font-size:12px;font-style:italic;color:#3b2614;line-height:1.45;"></p>
+          <div id="pop-quest-tag" class="hidden" style="margin-top:8px;padding:4px 8px;background:rgba(139,35,26,0.12);border:1px solid rgba(139,35,26,0.35);font-size:12px;color:#6e1911;font-weight:bold;"></div>
+          <div style="margin-top:12px;display:flex;gap:8px;">
+            <button id="pop-fast-travel" class="wax-btn small-caps" style="flex:1;padding:7px 12px;font-size:12px;font-weight:bold;">Fast Travel [E]</button>
+            <button id="pop-set-waypoint" class="ink-btn" style="padding:7px 10px;font-size:12px;font-weight:bold;">+ Pin</button>
+          </div>
+        </div>
+
+        <!-- Custom Waypoint Modal -->
+        <div id="pin-modal" class="hidden">
+          <div class="vellum-sheet double-ink-frame pin-modal-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(107,74,39,0.4);padding-bottom:6px;">
+              <h3 id="pin-modal-title" class="small-caps" style="margin:0;font-size:14px;">Place Custom Waypoint</h3>
+              <button id="pin-modal-close" style="font-size:18px;font-weight:bold;color:#6b4a27;">&times;</button>
+            </div>
+            <p id="pin-modal-coords" style="margin:4px 0 0;font-size:12px;font-style:italic;color:#6b4a27;"></p>
+            <label class="small-caps" style="display:block;margin-top:12px;font-size:12px;font-weight:bold;">Waypoint Name</label>
+            <input id="pin-name-input" class="pin-input" type="text" maxlength="42" placeholder="e.g. Bandit Stash, Alchemy Pond..." />
+            <label class="small-caps" style="display:block;margin-top:12px;font-size:12px;font-weight:bold;">Wax Seal Color</label>
+            <div id="pin-color-picker" class="color-row">
+              <button type="button" data-color="#8b231a" class="pin-color-opt" style="background:#8b231a;border-color:#26180d;"></button>
+              <button type="button" data-color="#1f4e78" class="pin-color-opt" style="background:#1f4e78;"></button>
+              <button type="button" data-color="#2c6334" class="pin-color-opt" style="background:#2c6334;"></button>
+              <button type="button" data-color="#9e6b15" class="pin-color-opt" style="background:#9e6b15;"></button>
+              <button type="button" data-color="#5a2e6b" class="pin-color-opt" style="background:#5a2e6b;"></button>
+            </div>
+            <div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(107,74,39,0.35);display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <button id="pin-modal-delete" class="hidden" style="font-size:12px;font-weight:bold;color:#8b231a;">Delete</button>
+              <div style="display:flex;gap:6px;margin-left:auto;">
+                <button id="pin-modal-compass" class="hidden ink-btn" style="padding:6px 10px;font-size:12px;font-weight:bold;">Set Compass</button>
+                <button id="pin-modal-cancel" class="ink-btn" style="padding:6px 10px;font-size:12px;">Cancel</button>
+                <button id="pin-modal-save" class="wax-btn small-caps" style="padding:6px 12px;font-size:12px;font-weight:bold;">Save Pin</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Toast -->
+        <div id="bridge-toast" class="hidden vellum-sheet double-ink-frame">
+          <div style="display:flex;align-items:center;gap:6px;font-weight:bold;color:#6e1911;" class="small-caps">
+            <span style="width:8px;height:8px;transform:rotate(45deg);background:#8b231a;display:inline-block;"></span>
+            <span id="toast-title">Atlas</span>
+          </div>
+          <p id="toast-body" style="margin:3px 0 0;font-style:italic;color:#3d2815;"></p>
+        </div>
+      </main>
+
+      <!-- Right Leather-Bound Folio Sidebar -->
+      <aside id="quest-sidebar" class="leather-binding">
+        <div class="vellum-sheet double-ink-frame folio-inner">
+          <div class="folio-tabs">
+            <button id="tab-quests" class="folio-tab active small-caps">Quests</button>
+            <button id="tab-locations" class="folio-tab small-caps">Locations</button>
+            <button id="tab-pins" class="folio-tab small-caps">Pins (<span id="pin-count">0</span>)</button>
+            <button id="collapse-sidebar-btn" style="padding:0 0 8px 4px;color:#6b4a27;" title="Collapse Journal [J]">&#10095;</button>
+          </div>
+
+          <div class="folio-search-wrap">
+            <input id="search-input" class="folio-search" type="text" placeholder="Search Journal..." />
+            <button id="clear-search-btn" class="hidden" style="position:absolute;right:22px;top:50%;transform:translateY(-35%);font-weight:bold;color:#6b4a27;">&times;</button>
+          </div>
+
+          <div id="quest-filters" class="filter-strip">
+            <button data-qfilter="all" class="qfilter-btn filter-link active">All</button>
+            <button data-qfilter="tracked" class="qfilter-btn filter-link">Tracked (<span id="tracked-count-badge">0</span>)</button>
+            <button data-qfilter="main" class="qfilter-btn filter-link">Main</button>
+            <button data-qfilter="guild" class="qfilter-btn filter-link">Guilds</button>
+            <button data-qfilter="daedric" class="qfilter-btn filter-link">Daedric</button>
+          </div>
+
+          <div id="location-filters" class="hidden">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
+              <span id="icon-filter-hover-label" class="small-caps" style="font-weight:bold;color:#4a2f16;">Marker Filters</span>
+              <div style="display:flex;gap:8px;">
+                <button id="loc-select-all" style="color:#8b231a;font-weight:bold;">All</button>
+                <button id="loc-select-none" style="color:#5e4124;">None</button>
+              </div>
+            </div>
+            <div id="location-type-grid"></div>
+            <div style="display:flex;justify-content:space-between;padding-top:6px;border-top:1px solid rgba(107,74,39,0.25);font-size:11px;">
+              <button data-status="all" class="status-filter-btn filter-link active">Any</button>
+              <button data-status="discovered" class="status-filter-btn filter-link">Discovered</button>
+              <button data-status="cleared" class="status-filter-btn filter-link">Cleared</button>
+              <button data-status="unexplored" class="status-filter-btn filter-link">Unexplored</button>
+            </div>
+          </div>
+
+          <div id="pins-toolbar" class="hidden filter-strip">
+            <span style="font-style:italic;color:#5d3f22;">Right-click map to drop a pin</span>
+            <button id="clear-all-pins-btn" class="hidden" style="color:#8b231a;font-weight:bold;">Clear All</button>
+          </div>
+
+          <div id="sidebar-list"></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="keybar">
+      <div class="keybar-left">
+        <button id="keybar-close"><kbd>M / Tab</kbd>Close</button>
+        <button id="keybar-journal"><kbd>J</kbd>Journal</button>
+        <button id="keybar-local"><kbd>L</kbd><span id="keybar-local-label">Local Map</span></button>
+        <span id="keybar-floors" class="hidden"><kbd>[ / ]</kbd>Floors</span>
+        <span><kbd>LMB</kbd>Select</span>
+        <span><kbd>RMB</kbd>Add Pin</span>
+        <span><kbd>E</kbd>Fast Travel</span>
+        <span><kbd>Scroll</kbd>Zoom</span>
+      </div>
+      <span id="map-mode-indicator" style="color:#c9ae80;font-style:italic;">World Map &middot; Tamriel</span>
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // PRISMA UI LIVE C++ BRIDGE (Falls back cleanly to preview mode in browser)
+    // =========================================================================
+    const SkyrimMapBridge = {
+      close() {
+        if (typeof window.atlas_close === 'function') window.atlas_close('');
+      },
+      fastTravel(loc) {
+        if (typeof window.atlas_fastTravel === 'function') {
+          window.atlas_fastTravel(JSON.stringify({ formId: loc.formId }));
+        } else {
+          showToast(`Fast Traveled to ${loc.name}`, loc.hold);
+        }
+      },
+      toggleQuestTracking(quest) {
+        if (typeof window.atlas_toggleQuest === 'function') {
+          window.atlas_toggleQuest(JSON.stringify({ formId: quest.formId, active: quest.tracked }));
+        }
+      },
+      saveWaypoints(pins, activeCompassId) {
+        if (typeof window.atlas_savePins === 'function') {
+          window.atlas_savePins(JSON.stringify({ pins, activeCompassId }));
+        }
+      },
+      setCompassTarget(pin) {
+        if (!pin) {
+          if (typeof window.atlas_clearCompass === 'function') window.atlas_clearCompass('');
+          else showToast('Compass Cleared', 'Custom destination removed.');
+          return;
+        }
+        const world = mapToWorldCoords(pin.x, pin.y);
+        if (typeof window.atlas_setCompass === 'function') {
+          window.atlas_setCompass(JSON.stringify({ worldX: world.x, worldY: world.y, label: pin.name }));
+        } else {
+          showToast(`Compass: ${pin.name}`, `(${world.x}, ${world.y})`);
+        }
+      }
+    };
+
+    function mapToWorldCoords(mx, my) {
+      return {
+        x: Math.round(((mx - 580) / 520) * 195000),
+        y: Math.round(((450 - my) / 360) * 145000)
+      };
+    }
+
+    const LOCATION_TYPES = [
+      { id: 'city', label: 'Cities' }, { id: 'town', label: 'Towns' },
+      { id: 'nordic_ruin', label: 'Nordic Ruins' }, { id: 'dwemer_ruin', label: 'Dwemer Ruins' },
+      { id: 'fort', label: 'Forts & Towers' }, { id: 'cave', label: 'Caves' },
+      { id: 'mine', label: 'Mines' }, { id: 'camp', label: 'Camps' },
+      { id: 'giant_camp', label: 'Giant Camps' }, { id: 'dragon_lair', label: 'Dragon Lairs' },
+      { id: 'standing_stone', label: 'Standing Stones' }, { id: 'shrine', label: 'Shrines & Temples' },
+      { id: 'farm_mill', label: 'Farms & Mills' }, { id: 'stable_dock', label: 'Stables & Docks' },
+      { id: 'castle', label: 'Castles & Groves' }
+    ];
+    const TYPE_LABEL_MAP = Object.fromEntries(LOCATION_TYPES.map(t => [t.id, t.label]));
+
+    function glyphPath(type) {
+      switch (type) {
+        case 'city': return `<path d="M5 18V8l3 3 4-6 4 6 3-3v10H5z" fill="currentColor"/>`;
+        case 'town': return `<path d="M4 11l8-6 8 6v8h-5v-5H9v5H4v-8z" fill="currentColor"/>`;
+        case 'nordic_ruin': return `<path d="M4 7h16v2H4V7zm2 2h3v10H6V9zm9 0h3v10h-3V9zM5 19h14v2H5v-2z" fill="currentColor"/>`;
+        case 'dwemer_ruin': return `<path d="M12 4l7 4v8l-7 4-7-4V8l7-4zm0 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" fill="currentColor"/>`;
+        case 'fort': return `<path d="M4 19V7h3v3h3V7h4v3h3V7h3v12H4z" fill="currentColor"/>`;
+        case 'cave': return `<path d="M4 19C4 9 9 5 12 5s8 4 8 14h-4c0-5-2-8-4-8s-4 3-4 8H4z" fill="currentColor"/>`;
+        case 'mine': return `<path d="M6 18l10-10M11 5c3 0 6 2 8 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/>`;
+        case 'camp': return `<path d="M12 5l8 14H4L12 5zm0 6l-2.5 5h5L12 11z" fill="currentColor"/>`;
+        case 'giant_camp': return `<path d="M6 7c0 6 3 9 6 9s6-3 6-9M12 6v12M8 10h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>`;
+        case 'dragon_lair': return `<path d="M4 12l5-6 3 3 3-3 5 6-5 5-3-2-3 2-5-5z" fill="currentColor"/>`;
+        case 'standing_stone': return `<path d="M8 19L9 6l3-2 3 2 1 13H8zm4-11v7" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>`;
+        case 'shrine': return `<path d="M12 3l7 9-7 9-7-9 7-9zm0 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" fill="currentColor"/>`;
+        case 'farm_mill': return `<path d="M6 6l12 12M18 6L6 18M12 4v16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`;
+        case 'stable_dock': return `<circle cx="12" cy="12" r="6" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="2" fill="currentColor"/>`;
+        default: return `<path d="M12 4l6 5-2 10H8L6 9l6-5z" fill="currentColor"/>`;
+      }
+    }
+
+    // Default fallback data (replaced automatically by AtlasReceiveState inside Skyrim!)
+    let LOCATIONS = [
+      { id: 'whiterun', formId: '0x000162CA', name: 'Whiterun', hold: 'Whiterun Hold', type: 'city', x: 575, y: 452, discovered: true, cleared: false, desc: 'The trading heart of Skyrim, crowned by Dragonsreach.' },
+      { id: 'solitude', formId: '0x000162B8', name: 'Solitude', hold: 'Haafingar', type: 'city', x: 285, y: 215, discovered: true, cleared: false, desc: 'Seat of the High King perched atop a stone arch.' },
+      { id: 'windhelm', formId: '0x000162BE', name: 'Windhelm', hold: 'Eastmarch', type: 'city', x: 922, y: 332, discovered: true, cleared: false, desc: 'Ancient stone fortress of Ysgramor.' },
+      { id: 'riften', formId: '0x000162B2', name: 'Riften', hold: 'The Rift', type: 'city', x: 1004, y: 612, discovered: true, cleared: false, desc: 'Canal city along Lake Honrich.' },
+      { id: 'markarth', formId: '0x000162A6', name: 'Markarth', hold: 'The Reach', type: 'city', x: 152, y: 486, discovered: true, cleared: false, desc: 'Dwemer stone city carved into the Reach.' },
+      { id: 'bleak_falls', formId: '0x00016228', name: 'Bleak Falls Barrow', hold: 'Whiterun Hold', type: 'nordic_ruin', x: 526, y: 542, discovered: true, cleared: false, desc: 'Nordic crypt overlooking Riverwood.' },
+      { id: 'high_hrothgar', formId: '0x0001623B', name: 'High Hrothgar', hold: 'Whiterun Hold', type: 'shrine', x: 675, y: 545, discovered: true, cleared: false, desc: 'Mountain monastery of the Greybeards.' }
+    ];
+    let QUESTS = [
+      { id: 'mq_way_of_voice', formId: '0x0002610C', title: 'The Way of the Voice', category: 'main', categoryLabel: 'Main Quest', tracked: true, targetId: 'high_hrothgar', objective: 'Speak to the Greybeards atop High Hrothgar', summary: 'Climb the Seven Thousand Steps.' },
+      { id: 'mq_bleak_falls', formId: '0x00013EB3', title: 'Bleak Falls Barrow', category: 'main', categoryLabel: 'Main Quest', tracked: true, targetId: 'bleak_falls', objective: 'Retrieve the Dragonstone', summary: 'Recover the ancient tablet for Farengar.' }
+    ];
+
+    const state = {
+      mapMode: 'world',
+      localFloor: 'main',
+      ghostOtherFloors: true,
+      sidebarOpen: true,
+      panX: 0, panY: 0, zoom: 1, minZoom: 0.78, maxZoom: 3.4,
+      activeTab: 'quests',
+      questFilter: 'all',
+      enabledTypes: new Set(LOCATION_TYPES.map(t => t.id)),
+      statusFilter: 'all',
+      searchQuery: '',
+      selectedQuestId: null,
+      selectedLocationId: null,
+      layers: { borders: true, roads: true, undiscovered: false },
+      player: { x: 575, y: 452, heading: 38, hold: 'Whiterun Hold', locationId: 'whiterun' },
+      localCell: { cellName: 'Whiterun', isInterior: false, isMultiFloor: false, doors: [], playerZ: 0, minZ: 0, maxZ: 0 },
+      waypoints: [],
+      activeCompassPinId: null,
+      modalDraft: null
+    };
+
+    // Called by C++ PrismaUI->InteropCall(view, "AtlasReceiveState", jsonStr)
+    window.AtlasReceiveState = function(jsonStr) {
+      try {
+        const snap = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+        if (snap.date) document.getElementById('ingame-date').textContent = snap.date;
+        if (snap.player) {
+          state.player = { ...state.player, ...snap.player };
+          document.getElementById('player-hold-label').textContent = state.player.hold || 'Skyrim';
+        }
+        if (Array.isArray(snap.locations) && snap.locations.length > 0) LOCATIONS = snap.locations;
+        if (Array.isArray(snap.quests)) QUESTS = snap.quests;
+        if (snap.local) state.localCell = snap.local;
+        if (snap.customPins) {
+          state.waypoints = Array.isArray(snap.customPins.pins) ? snap.customPins.pins : [];
+          state.activeCompassPinId = snap.customPins.activeCompassId || null;
+        }
+        renderAll();
+      } catch (e) {
+        console.error('AtlasReceiveState parse error:', e);
+      }
+    };
+
+    const svg = document.getElementById('skyrim-svg');
+    const viewport = document.getElementById('map-viewport');
+    const mapWorld = document.getElementById('map-world');
+    const localWorld = document.getElementById('local-world');
+    const localBlueprintLayer = document.getElementById('local-blueprint-layer');
+    const localDoorsLayer = document.getElementById('local-doors-layer');
+    const localWaypointsLayer = document.getElementById('local-waypoints-layer');
+    const localPlayerLayer = document.getElementById('local-player-layer');
+    const markersLayer = document.getElementById('markers-layer');
+    const questArrowsLayer = document.getElementById('quest-arrows-layer');
+    const waypointLayer = document.getElementById('waypoint-layer');
+    const playerLayer = document.getElementById('player-layer');
+    const sidebarList = document.getElementById('sidebar-list');
+
+    function getLocationById(id) { return LOCATIONS.find(l => l.id === id); }
+    function distanceToPlayer(pt) { return Math.hypot(pt.x - state.player.x, pt.y - state.player.y); }
+    function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+
+    function renderTerrainDetails() {
+      const ranges = [
+        { x: 675, y: 535, s: 2.0 }, { x: 645, y: 548, s: 1.45 }, { x: 706, y: 545, s: 1.5 },
+        { x: 350, y: 715, s: 1.2 }, { x: 515, y: 718, s: 1.35 }, { x: 670, y: 710, s: 1.35 },
+        { x: 855, y: 715, s: 1.2 }, { x: 132, y: 428, s: 1.4 }, { x: 116, y: 495, s: 1.35 },
+        { x: 1062, y: 425, s: 1.4 }, { x: 1058, y: 505, s: 1.35 }, { x: 655, y: 325, s: 1.3 }, { x: 810, y: 275, s: 1.2 }
+      ];
+      document.getElementById('mountains-layer').innerHTML = ranges.map(m => {
+        const w = 18 * m.s, h = 15 * m.s;
+        return `<g transform="translate(${m.x},${m.y})"><path d="M ${-w} ${h*0.4} L 0 ${-h} L ${w} ${h*0.4} Q 0 ${h*0.18} ${-w} ${h*0.4} Z" fill="#d7be92" stroke="#5a3f24" stroke-width="1.1"/><path d="M 0 ${-h} L ${w*0.22} ${h*0.24} L ${w} ${h*0.4} Z" fill="#8f6d45" fill-opacity="0.45" stroke="none"/></g>`;
+      }).join('');
+    }
+
+    function markerIconSvg(loc) {
+      const bg = loc.type === 'dragon_lair' ? '#6e1911' : (loc.discovered ? '#26180d' : '#856e52');
+      const fg = loc.discovered ? '#f4e6c8' : '#e2d0ad';
+      const r = loc.type === 'city' ? 11 : 8.2;
+      const sc = loc.type === 'city' ? 0.62 : 0.48;
+      return `<circle cx="0" cy="0" r="${r}" fill="${bg}" stroke="#cfa968" stroke-width="1.3"/><g transform="translate(${-12*sc},${-12*sc}) scale(${sc})" style="color:${fg}">${glyphPath(loc.type)}</g>`;
+    }
+
+    function locationMatchesFilters(loc) {
+      const q = state.searchQuery.trim().toLowerCase();
+      if (!state.enabledTypes.has(loc.type)) return false;
+      if (state.statusFilter === 'discovered' && !loc.discovered) return false;
+      if (state.statusFilter === 'cleared' && !loc.cleared) return false;
+      if (state.statusFilter === 'unexplored' && loc.discovered) return false;
+      if (q && !(loc.name.toLowerCase().includes(q) || (loc.hold || '').toLowerCase().includes(q))) return false;
+      return true;
+    }
+
+    function renderMarkers() {
+      const q = state.searchQuery.trim().toLowerCase();
+      markersLayer.innerHTML = LOCATIONS.map(loc => {
+        const visible = loc.discovered || state.layers.undiscovered || state.statusFilter === 'unexplored' || Boolean(q);
+        if (!visible || !state.enabledTypes.has(loc.type)) return '';
+        const dimmed = !locationMatchesFilters(loc);
+        const sel = state.selectedLocationId === loc.id;
+        return `<g class="map-marker" data-loc-id="${loc.id}" transform="translate(${loc.x},${loc.y})" opacity="${dimmed ? 0.2 : 1}" filter="url(#marker-shadow)">
+          ${sel ? `<circle cx="0" cy="0" r="16" fill="none" stroke="#8b231a" stroke-width="2" stroke-dasharray="3 2"/>` : ''}
+          ${markerIconSvg(loc)}
+          <text x="0" y="${loc.type === 'city' ? 22 : 18}" text-anchor="middle" font-size="${loc.type === 'city' ? 12.5 : 10.5}" font-weight="${loc.type === 'city' ? 'bold' : 'normal'}" fill="#26180d" stroke="#f0e1c2" stroke-width="2.5" paint-order="stroke">${escapeHtml(loc.name)}</text>
+        </g>`;
+      }).join('');
+      markersLayer.querySelectorAll('.map-marker').forEach(el => {
+        el.addEventListener('click', e => { e.stopPropagation(); selectLocation(el.dataset.locId, false); });
+      });
+    }
+
+    function renderQuestArrows() {
+      questArrowsLayer.innerHTML = QUESTS.filter(q => q.tracked && q.targetId).map(quest => {
+        const loc = getLocationById(quest.targetId);
+        if (!loc) return '';
+        return `<g data-quest-marker="${quest.id}" transform="translate(${loc.x},${loc.y})" style="cursor:pointer;">
+          <circle cx="0" cy="0" r="15" fill="none" stroke="#8b231a" stroke-width="1.8" class="quest-pulse"/>
+          <g class="quest-bob" transform="translate(0,-18)"><path d="M 0 11 L -8 -5 L 0 -1 L 8 -5 Z" fill="#8b231a" stroke="#f7e8c6" stroke-width="1.3"/></g>
+        </g>`;
+      }).join('');
+    }
+
+    function renderPlayer() {
+      const { x, y, heading } = state.player;
+      playerLayer.innerHTML = `<g transform="translate(${x},${y})" pointer-events="none"><circle cx="0" cy="0" r="14" fill="#b88938" fill-opacity="0.25"/><g transform="rotate(${heading})"><path d="M 0 -11 L 7 8 L 0 4 L -7 8 Z" fill="#1f4e78" stroke="#fbf2dc" stroke-width="1.6"/></g></g>`;
+    }
+
+    function currentLocalScope() { return `local:${state.localCell.cellName || 'Local'}`; }
+
+    function renderWaypoints() {
+      const hudPill = document.getElementById('hud-waypoint-pill');
+      const activePin = state.waypoints.find(w => w.id === state.activeCompassPinId);
+      if (activePin) {
+        hudPill.classList.remove('hidden');
+        document.getElementById('hud-waypoint-dot').style.backgroundColor = activePin.color;
+        document.getElementById('hud-waypoint-label').textContent = activePin.name;
+      } else {
+        hudPill.classList.add('hidden');
+      }
+      const drawPins = (list, target) => {
+        target.innerHTML = list.map(pin => `
+          <g class="waypoint-pin" data-pin-id="${pin.id}" transform="translate(${pin.x},${pin.y})">
+            <circle cx="0" cy="0" r="12" fill="transparent"/>
+            <circle cx="0" cy="0" r="8" fill="${pin.color}" stroke="#f7e6c4" stroke-width="1.7" filter="url(#marker-shadow)"/>
+            <circle cx="0" cy="0" r="2.6" fill="#f7e6c4"/>
+            <text x="0" y="-12" text-anchor="middle" font-size="11" font-weight="bold" fill="${pin.color}" stroke="#f2e4c6" stroke-width="2.5" paint-order="stroke">${escapeHtml(pin.name)}</text>
+          </g>`).join('');
+        target.querySelectorAll('.waypoint-pin').forEach(el => {
+          el.addEventListener('click', e => {
+            e.stopPropagation();
+            const pin = state.waypoints.find(w => w.id === el.dataset.pinId);
+            if (pin) openPinModal({ mode: 'edit', ...pin });
+          });
+        });
+      };
+      drawPins(state.waypoints.filter(p => (p.scope || 'world') === 'world'), waypointLayer);
+      drawPins(state.waypoints.filter(p => p.scope === currentLocalScope()), localWaypointsLayer);
+    }
+
+    function renderLocalMap() {
+      const c = state.localCell;
+      const multi = Boolean(c.isMultiFloor);
+      document.getElementById('floor-switcher').classList.toggle('hidden', !multi);
+      document.getElementById('keybar-floors').classList.toggle('hidden', !multi);
+
+      if (multi) {
+        const floors = [
+          { id: 'upper', label: 'Upper Tier' },
+          { id: 'main', label: 'Middle Tier' },
+          { id: 'lower', label: 'Lower Depths' },
+          { id: 'all', label: 'All Floors' }
+        ];
+        const box = document.getElementById('floor-buttons');
+        box.innerHTML = floors.map(f => `<button data-fid="${f.id}" class="floor-btn ${state.localFloor === f.id ? 'ink-btn-active' : 'ink-btn'}">${f.label}</button>`).join('');
+        box.querySelectorAll('.floor-btn').forEach(b => b.addEventListener('click', () => { state.localFloor = b.dataset.fid; renderLocalMap(); }));
+      }
+
+      localBlueprintLayer.innerHTML = `
+        <rect x="340" y="210" width="520" height="390" rx="10" fill="#dfd0ad" stroke="#4f3720" stroke-width="3.5"/>
+        <text x="600" y="72" text-anchor="middle" font-size="20" font-weight="bold" fill="#26180d" class="small-caps">${escapeHtml(c.cellName || 'Local Map')}</text>
+        <text x="600" y="96" text-anchor="middle" font-size="12" font-style="italic" fill="#5d3f22">${multi ? `Multi-Floor Interior (${state.localFloor})` : 'Single-Tier Local Map'}</text>
+      `;
+
+      const doors = Array.isArray(c.doors) ? c.doors : [];
+      localDoorsLayer.innerHTML = doors.slice(0, 24).map((d, i) => {
+        const dx = 410 + (i % 5) * 95;
+        const dy = 285 + Math.floor(i / 5) * 85;
+        return `<g transform="translate(${dx},${dy})"><rect x="-6" y="-6" width="12" height="12" fill="#26180d" stroke="#cfa968"/><text x="0" y="18" text-anchor="middle" font-size="10.5" fill="#26180d">${escapeHtml(d.name)}</text></g>`;
+      }).join('');
+
+      localPlayerLayer.innerHTML = `<g transform="translate(600,410)"><circle cx="0" cy="0" r="12" fill="#b88938" fill-opacity="0.28"/><path d="M 0 -10 L 6 7 L 0 4 L -6 7 Z" fill="#1f4e78" stroke="#fbf2dc" stroke-width="1.5"/></g>`;
+    }
+
+    function renderLocationIconGrid() {
+      const grid = document.getElementById('location-type-grid');
+      const lbl = document.getElementById('icon-filter-hover-label');
+      const count = LOCATIONS.filter(locationMatchesFilters).length;
+      const def = `Marker Filters (${count})`;
+      lbl.textContent = def;
+      grid.innerHTML = LOCATION_TYPES.map(t => {
+        const active = state.enabledTypes.has(t.id);
+        return `<button data-type-tile="${t.id}" data-label="${t.label}" title="${t.label}" class="icon-filter-tile ${active ? 'active' : 'inactive'}"><svg width="16" height="16" viewBox="0 0 24 24">${glyphPath(t.id)}</svg></button>`;
+      }).join('');
+      grid.querySelectorAll('[data-type-tile]').forEach(btn => {
+        btn.addEventListener('mouseenter', () => lbl.textContent = btn.dataset.label);
+        btn.addEventListener('mouseleave', () => lbl.textContent = def);
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.typeTile;
+          if (state.enabledTypes.has(id)) state.enabledTypes.delete(id); else state.enabledTypes.add(id);
+          renderAll();
+        });
+      });
+    }
+
+    function renderSidebar() {
+      document.getElementById('tracked-count-badge').textContent = QUESTS.filter(q => q.tracked).length;
+      document.getElementById('pin-count').textContent = state.waypoints.length;
+      document.getElementById('clear-all-pins-btn').classList.toggle('hidden', state.waypoints.length === 0);
+      const q = state.searchQuery.trim().toLowerCase();
+
+      if (state.activeTab === 'quests') {
+        const list = QUESTS.filter(quest => {
+          if (state.questFilter === 'tracked' && !quest.tracked) return false;
+          if (['main','guild','daedric'].includes(state.questFilter) && quest.category !== state.questFilter) return false;
+          if (q && !(quest.title.toLowerCase().includes(q) || (quest.objective || '').toLowerCase().includes(q))) return false;
+          return true;
+        });
+        sidebarList.innerHTML = list.length ? list.map(quest => `
+          <div class="quest-card ${state.selectedQuestId === quest.id ? 'ink-card-active' : 'ink-card'}" data-quest-id="${quest.id}">
+            <div style="display:flex;align-items:flex-start;gap:12px;">
+              <button class="quest-track-btn" data-track-id="${quest.id}" style="margin-top:3px;"><span class="diamond-check ${quest.tracked ? 'checked' : ''}"></span></button>
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:13px;font-weight:bold;">${escapeHtml(quest.title)}</div>
+                <div style="font-size:12px;color:#4a2f16;margin-top:2px;">${escapeHtml(quest.objective || '')}</div>
+              </div>
+            </div>
+          </div>`).join('') : `<p style="text-align:center;font-size:12px;font-style:italic;color:#6b4a27;padding:24px 0;">No active quests found.</p>`;
+        sidebarList.querySelectorAll('.quest-card').forEach(c => c.addEventListener('click', () => {
+          const quest = QUESTS.find(x => x.id === c.dataset.questId);
+          if (!quest) return;
+          state.selectedQuestId = quest.id;
+          if (quest.targetId) selectLocation(quest.targetId, true);
+          renderSidebar();
+        }));
+        sidebarList.querySelectorAll('.quest-track-btn').forEach(b => b.addEventListener('click', e => {
+          e.stopPropagation();
+          const quest = QUESTS.find(x => x.id === b.dataset.trackId);
+          if (!quest) return;
+          quest.tracked = !quest.tracked;
+          SkyrimMapBridge.toggleQuestTracking(quest);
+          renderAll();
+        }));
+      } else if (state.activeTab === 'locations') {
+        renderLocationIconGrid();
+        const locs = LOCATIONS.filter(locationMatchesFilters);
+        sidebarList.innerHTML = locs.length ? locs.map(loc => `
+          <div class="loc-card ${state.selectedLocationId === loc.id ? 'ink-card-active' : 'ink-card'}" data-loc-id="${loc.id}" style="display:flex;align-items:center;gap:10px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" style="flex-shrink:0;color:#4a2f16;">${glyphPath(loc.type)}</svg>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:13px;font-weight:bold;">${escapeHtml(loc.name)}</div>
+              <div style="font-size:11px;color:#6b4a27;">${escapeHtml(loc.hold)} &middot; ${TYPE_LABEL_MAP[loc.type] || loc.type}</div>
+            </div>
+          </div>`).join('') : `<p style="text-align:center;font-size:12px;font-style:italic;color:#6b4a27;padding:24px 0;">No matching locations.</p>`;
+        sidebarList.querySelectorAll('.loc-card').forEach(c => c.addEventListener('click', () => selectLocation(c.dataset.locId, true)));
+      } else {
+        const pins = state.waypoints.filter(p => !q || p.name.toLowerCase().includes(q));
+        sidebarList.innerHTML = pins.length ? pins.map(pin => `
+          <div class="pin-card ${state.activeCompassPinId === pin.id ? 'ink-card-active' : 'ink-card'}" data-pin-card="${pin.id}">
+            <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:bold;">
+              <span style="width:11px;height:11px;border-radius:999px;background:${pin.color};display:inline-block;"></span>
+              <span>${escapeHtml(pin.name)}</span>
+            </div>
+            <div style="margin-top:8px;display:flex;gap:6px;">
+              <button class="pin-compass-btn ${state.activeCompassPinId === pin.id ? 'wax-btn' : 'ink-btn'}" data-cid="${pin.id}" style="padding:3px 8px;font-size:11px;">${state.activeCompassPinId === pin.id ? 'Active' : 'Compass'}</button>
+              <button class="pin-edit-btn ink-btn" data-eid="${pin.id}" style="padding:3px 8px;font-size:11px;">Rename</button>
+              <button class="pin-del-btn" data-did="${pin.id}" style="margin-left:auto;font-size:11px;font-weight:bold;color:#8b231a;">Remove</button>
+            </div>
+          </div>`).join('') : `<p style="text-align:center;font-size:12px;font-style:italic;color:#6b4a27;padding:24px 0;">Right-click map to place a named pin.</p>`;
+        sidebarList.querySelectorAll('.pin-card').forEach(c => c.addEventListener('click', () => {
+          const pin = state.waypoints.find(w => w.id === c.dataset.pinCard);
+          if (pin) panToMapPoint(pin.x, pin.y, Math.max(state.zoom, 1.85));
+        }));
+        sidebarList.querySelectorAll('.pin-compass-btn').forEach(b => b.addEventListener('click', e => {
+          e.stopPropagation();
+          state.activeCompassPinId = state.activeCompassPinId === b.dataset.cid ? null : b.dataset.cid;
+          SkyrimMapBridge.setCompassTarget(state.waypoints.find(w => w.id === state.activeCompassPinId) || null);
+          SkyrimMapBridge.saveWaypoints(state.waypoints, state.activeCompassPinId);
+          renderAll();
+        }));
+        sidebarList.querySelectorAll('.pin-edit-btn').forEach(b => b.addEventListener('click', e => {
+          e.stopPropagation();
+          const pin = state.waypoints.find(w => w.id === b.dataset.eid);
+          if (pin) openPinModal({ mode: 'edit', ...pin });
+        }));
+        sidebarList.querySelectorAll('.pin-del-btn').forEach(b => b.addEventListener('click', e => {
+          e.stopPropagation();
+          deletePinById(b.dataset.did);
+        }));
+      }
+    }
+
+    function openPinModal(draft) {
+      state.modalDraft = { scope: state.mapMode === 'local' ? currentLocalScope() : 'world', ...draft };
+      document.getElementById('pin-modal-title').textContent = draft.mode === 'edit' ? 'Edit Custom Waypoint' : 'Place Custom Waypoint';
+      document.getElementById('pin-name-input').value = draft.name || '';
+      document.getElementById('pin-modal-delete').classList.toggle('hidden', draft.mode !== 'edit');
+      document.getElementById('pin-modal-compass').classList.toggle('hidden', draft.mode !== 'edit');
+      document.getElementById('pin-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('pin-name-input').focus(), 20);
+    }
+    function closePinModal() { state.modalDraft = null; document.getElementById('pin-modal').classList.add('hidden'); }
+    function savePinFromModal() {
+      if (!state.modalDraft) return;
+      const name = document.getElementById('pin-name-input').value.trim() || `Waypoint ${state.waypoints.length + 1}`;
+      const color = state.modalDraft.color || '#8b231a';
+      if (state.modalDraft.mode === 'create') {
+        const pin = { id: 'pin-' + Date.now(), name, x: state.modalDraft.x, y: state.modalDraft.y, color, scope: state.modalDraft.scope };
+        state.waypoints.push(pin);
+        state.activeCompassPinId = pin.id;
+        SkyrimMapBridge.setCompassTarget(pin);
+      } else {
+        const existing = state.waypoints.find(w => w.id === state.modalDraft.id);
+        if (existing) { existing.name = name; existing.color = color; }
+      }
+      SkyrimMapBridge.saveWaypoints(state.waypoints, state.activeCompassPinId);
+      closePinModal();
+      renderAll();
+    }
+    function deletePinById(id) {
+      state.waypoints = state.waypoints.filter(w => w.id !== id);
+      if (state.activeCompassPinId === id) { state.activeCompassPinId = null; SkyrimMapBridge.setCompassTarget(null); }
+      SkyrimMapBridge.saveWaypoints(state.waypoints, state.activeCompassPinId);
+      renderAll();
+    }
+
+    function applyTransform(animate = false) {
+      const target = state.mapMode === 'local' ? localWorld : mapWorld;
+      target.style.transition = animate ? 'transform 0.35s ease-out' : 'none';
+      target.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+      target.style.transformOrigin = '0 0';
+    }
+    function panToMapPoint(mx, my, z = Math.max(state.zoom, 1.75)) {
+      state.zoom = Math.min(state.maxZoom, Math.max(state.minZoom, z));
+      state.panX = 600 - mx * state.zoom; state.panY = 410 - my * state.zoom;
+      applyTransform(true);
+    }
+    function selectLocation(id, shouldPan) {
+      const loc = getLocationById(id);
+      if (!loc) return;
+      if (state.mapMode !== 'world') setMapMode('world');
+      state.selectedLocationId = loc.id;
+      if (shouldPan) panToMapPoint(loc.x, loc.y, Math.max(state.zoom, 1.85));
+      document.getElementById('pop-name').textContent = loc.name;
+      document.getElementById('pop-hold').textContent = `${TYPE_LABEL_MAP[loc.type] || loc.type} · ${loc.hold}`;
+      document.getElementById('pop-desc').textContent = loc.desc || '';
+      const ft = document.getElementById('pop-fast-travel');
+      ft.disabled = !loc.discovered;
+      ft.textContent = loc.discovered ? 'Fast Travel [E]' : 'Undiscovered';
+      document.getElementById('location-popover').classList.remove('hidden');
+      renderMarkers();
+    }
+    function setMapMode(mode) {
+      state.mapMode = mode;
+      const isLocal = mode === 'local';
+      mapWorld.style.display = isLocal ? 'none' : '';
+      localWorld.style.display = isLocal ? '' : 'none';
+      document.getElementById('world-layer-toggles').classList.toggle('hidden', isLocal);
+      document.getElementById('mode-world-btn').classList.toggle('ink-btn-active', !isLocal);
+      document.getElementById('mode-local-btn').classList.toggle('ink-btn-active', isLocal);
+      document.getElementById('keybar-local-label').textContent = isLocal ? 'World Map' : 'Local Map';
+      document.getElementById('map-mode-indicator').textContent = isLocal ? `Local Map · ${state.localCell.cellName || 'Area'}` : 'World Map · Tamriel';
+      document.getElementById('location-popover').classList.add('hidden');
+      state.zoom = 1; state.panX = 0; state.panY = 0;
+      if (isLocal) renderLocalMap();
+      renderWaypoints();
+      applyTransform(false);
+    }
+    function toggleSidebar(force) {
+      state.sidebarOpen = typeof force === 'boolean' ? force : !state.sidebarOpen;
+      document.getElementById('quest-sidebar').classList.toggle('hidden', !state.sidebarOpen);
+      document.getElementById('sidebar-pull-tab').classList.toggle('hidden', state.sidebarOpen);
+    }
+
+    let toastTimer = null;
+    function showToast(title, body) {
+      document.getElementById('toast-title').textContent = title;
+      document.getElementById('toast-body').textContent = body;
+      document.getElementById('bridge-toast').classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => document.getElementById('bridge-toast').classList.add('hidden'), 3200);
+    }
+
+    // Pointer & Keyboard
+    let dragging = false, dragStart = { x: 0, y: 0 }, panStart = { x: 0, y: 0 };
+    function clientToSvg(cx, cy) {
+      const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy;
+      return pt.matrixTransform(svg.getScreenCTM().inverse());
+    }
+    viewport.addEventListener('mousedown', e => {
+      if (e.button !== 0 || e.target.closest('#pin-modal') || e.target.closest('#location-popover') || e.target.closest('#floor-switcher')) return;
+      dragging = true; viewport.classList.add('grabbing');
+      const p = clientToSvg(e.clientX, e.clientY); dragStart = { x: p.x, y: p.y }; panStart = { x: state.panX, y: state.panY };
+    });
+    window.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      const p = clientToSvg(e.clientX, e.clientY);
+      state.panX = panStart.x + (p.x - dragStart.x); state.panY = panStart.y + (p.y - dragStart.y);
+      applyTransform(false);
+    });
+    window.addEventListener('mouseup', () => { dragging = false; viewport.classList.remove('grabbing'); });
+    viewport.addEventListener('wheel', e => {
+      if (e.target.closest('#pin-modal')) return;
+      e.preventDefault();
+      const p = clientToSvg(e.clientX, e.clientY);
+      const next = Math.min(state.maxZoom, Math.max(state.minZoom, state.zoom * (e.deltaY < 0 ? 1.16 : 0.86)));
+      const wx = (p.x - state.panX) / state.zoom, wy = (p.y - state.panY) / state.zoom;
+      state.zoom = next; state.panX = p.x - wx * state.zoom; state.panY = p.y - wy * state.zoom;
+      applyTransform(false);
+    }, { passive: false });
+    viewport.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      if (e.target.closest('#pin-modal')) return;
+      const p = clientToSvg(e.clientX, e.clientY);
+      openPinModal({ mode: 'create', x: Math.round((p.x - state.panX) / state.zoom), y: Math.round((p.y - state.panY) / state.zoom), name: '', color: '#8b231a' });
+    });
+
+    window.addEventListener('keydown', e => {
+      if (document.activeElement?.tagName === 'INPUT') return;
+      const k = e.key.toLowerCase();
+      if (k === 'j') { e.preventDefault(); toggleSidebar(); }
+      else if (k === 'l') { e.preventDefault(); setMapMode(state.mapMode === 'world' ? 'local' : 'world'); }
+      else if (k === 'e') {
+        const loc = getLocationById(state.selectedLocationId);
+        if (loc && loc.discovered && !document.getElementById('location-popover').classList.contains('hidden')) {
+          e.preventDefault(); SkyrimMapBridge.fastTravel(loc);
+        }
+      } else if (e.key === 'Escape' || e.key === 'Tab' || k === 'm') {
+        if (state.modalDraft) closePinModal();
+        else SkyrimMapBridge.close();
+      }
+    });
+
+    function setTab(tab) {
+      state.activeTab = tab;
+      ['quests','locations','pins'].forEach(t => document.getElementById(`tab-${t}`).classList.toggle('active', t === tab));
+      document.getElementById('quest-filters').classList.toggle('hidden', tab !== 'quests');
+      document.getElementById('location-filters').classList.toggle('hidden', tab !== 'locations');
+      document.getElementById('pins-toolbar').classList.toggle('hidden', tab !== 'pins');
+      renderAll();
+    }
+    document.getElementById('tab-quests').addEventListener('click', () => setTab('quests'));
+    document.getElementById('tab-locations').addEventListener('click', () => setTab('locations'));
+    document.getElementById('tab-pins').addEventListener('click', () => setTab('pins'));
+    document.getElementById('collapse-sidebar-btn').addEventListener('click', () => toggleSidebar(false));
+    document.getElementById('sidebar-pull-tab').addEventListener('click', () => toggleSidebar(true));
+    document.getElementById('keybar-close').addEventListener('click', () => SkyrimMapBridge.close());
+    document.getElementById('keybar-journal').addEventListener('click', () => toggleSidebar());
+    document.getElementById('keybar-local').addEventListener('click', () => setMapMode(state.mapMode === 'world' ? 'local' : 'world'));
+    document.getElementById('mode-world-btn').addEventListener('click', () => setMapMode('world'));
+    document.getElementById('mode-local-btn').addEventListener('click', () => setMapMode('local'));
+    document.querySelectorAll('.qfilter-btn').forEach(b => b.addEventListener('click', () => {
+      state.questFilter = b.dataset.qfilter;
+      document.querySelectorAll('.qfilter-btn').forEach(x => x.classList.remove('active'));
+      b.classList.add('active'); renderSidebar();
+    }));
+    document.querySelectorAll('.status-filter-btn').forEach(b => b.addEventListener('click', () => {
+      state.statusFilter = b.dataset.status;
+      document.querySelectorAll('.status-filter-btn').forEach(x => x.classList.remove('active'));
+      b.classList.add('active'); renderAll();
+    }));
+    document.getElementById('loc-select-all').addEventListener('click', () => { state.enabledTypes = new Set(LOCATION_TYPES.map(t => t.id)); renderAll(); });
+    document.getElementById('loc-select-none').addEventListener('click', () => { state.enabledTypes.clear(); renderAll(); });
+    document.querySelectorAll('.layer-toggle').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.layer; state.layers[k] = !state.layers[k]; b.classList.toggle('ink-btn-active', state.layers[k]);
+      document.getElementById('layer-borders').style.display = state.layers.borders ? '' : 'none';
+      document.getElementById('layer-hold-labels').style.display = state.layers.borders ? '' : 'none';
+      document.getElementById('layer-roads').style.display = state.layers.roads ? '' : 'none';
+      renderMarkers();
+    }));
+    document.getElementById('search-input').addEventListener('input', e => {
+      state.searchQuery = e.target.value;
+      document.getElementById('clear-search-btn').classList.toggle('hidden', !state.searchQuery);
+      renderAll();
+    });
+    document.getElementById('clear-search-btn').addEventListener('click', () => {
+      document.getElementById('search-input').value = ''; state.searchQuery = '';
+      document.getElementById('clear-search-btn').classList.add('hidden'); renderAll();
+    });
+    document.getElementById('btn-zoom-in').addEventListener('click', () => panToMapPoint((600 - state.panX) / state.zoom, (410 - state.panY) / state.zoom, state.zoom * 1.3));
+    document.getElementById('btn-zoom-out').addEventListener('click', () => panToMapPoint((600 - state.panX) / state.zoom, (410 - state.panY) / state.zoom, state.zoom / 1.3));
+    document.getElementById('btn-reset-view').addEventListener('click', () => { state.zoom = 1; state.panX = 0; state.panY = 0; applyTransform(true); });
+    document.getElementById('btn-center-player').addEventListener('click', () => panToMapPoint(state.player.x, state.player.y, 1.85));
+    document.getElementById('pop-close').addEventListener('click', () => { document.getElementById('location-popover').classList.add('hidden'); state.selectedLocationId = null; renderMarkers(); });
+    document.getElementById('pop-fast-travel').addEventListener('click', () => { const loc = getLocationById(state.selectedLocationId); if (loc && loc.discovered) SkyrimMapBridge.fastTravel(loc); });
+    document.getElementById('pop-set-waypoint').addEventListener('click', () => { const loc = getLocationById(state.selectedLocationId); if (loc) openPinModal({ mode: 'create', x: loc.x, y: loc.y, name: loc.name, color: '#8b231a' }); });
+    document.querySelectorAll('.pin-color-opt').forEach(b => b.addEventListener('click', () => {
+      if (!state.modalDraft) return; state.modalDraft.color = b.dataset.color;
+      document.querySelectorAll('.pin-color-opt').forEach(x => x.style.borderColor = x === b ? '#26180d' : 'transparent');
+    }));
+    document.getElementById('pin-modal-save').addEventListener('click', savePinFromModal);
+    document.getElementById('pin-modal-cancel').addEventListener('click', closePinModal);
+    document.getElementById('pin-modal-close').addEventListener('click', closePinModal);
+    document.getElementById('pin-modal-delete').addEventListener('click', () => { if (state.modalDraft?.id) { const id = state.modalDraft.id; closePinModal(); deletePinById(id); } });
+    document.getElementById('pin-modal-compass').addEventListener('click', () => {
+      if (!state.modalDraft?.id) return;
+      state.activeCompassPinId = state.activeCompassPinId === state.modalDraft.id ? null : state.modalDraft.id;
+      SkyrimMapBridge.setCompassTarget(state.waypoints.find(w => w.id === state.activeCompassPinId) || null);
+      SkyrimMapBridge.saveWaypoints(state.waypoints, state.activeCompassPinId);
+      closePinModal(); renderAll();
+    });
+    document.getElementById('pin-name-input').addEventListener('keydown', e => { if (e.key === 'Enter') savePinFromModal(); if (e.key === 'Escape') closePinModal(); });
+    document.getElementById('hud-clear-compass-btn').addEventListener('click', () => { state.activeCompassPinId = null; SkyrimMapBridge.setCompassTarget(null); SkyrimMapBridge.saveWaypoints(state.waypoints, null); renderAll(); });
+    document.getElementById('clear-all-pins-btn').addEventListener('click', () => { state.waypoints = []; state.activeCompassPinId = null; SkyrimMapBridge.setCompassTarget(null); SkyrimMapBridge.saveWaypoints([], null); renderAll(); });
+
+    function renderAll() { renderMarkers(); renderQuestArrows(); renderWaypoints(); renderPlayer(); if (state.mapMode === 'local') renderLocalMap(); renderSidebar(); }
+    renderTerrainDetails();
+    renderAll();
+    applyTransform(false);
+  </script>
+</body>
+</html>

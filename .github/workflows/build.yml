@@ -1,0 +1,59 @@
+name: Build Atlas SKSE Plugin
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Setup Ninja
+        uses: seanmiddleditch/gha-setup-ninja@v4
+
+      - name: Cache vcpkg binary artifacts
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'cmake/x64-windows-skse.cmake') }}
+
+      - name: Configure CMake (Release)
+        shell: pwsh
+        env:
+          VCPKG_ROOT: C:/vcpkg
+          VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg-cache
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          cmake --preset build-release-msvc
+
+      - name: Build Atlas.dll
+        shell: pwsh
+        run: cmake --build --preset release-msvc
+
+      - name: Package MO2 / Vortex Mod Archive
+        shell: pwsh
+        run: |
+          $stage = "release-stage"
+          New-Item -ItemType Directory -Force -Path "$stage/SKSE/Plugins" | Out-Null
+          Copy-Item "build/release-msvc/Atlas.dll" "$stage/SKSE/Plugins/Atlas.dll"
+          Copy-Item -Recurse -Force "dist/*" "$stage/"
+          Compress-Archive -Path "$stage/*" -DestinationPath "Atlas-SkyrimSE-AE.zip" -Force
+
+      - name: Upload Mod Archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: Atlas-SkyrimSE-AE
+          path: Atlas-SkyrimSE-AE.zip
+          retention-days: 30
