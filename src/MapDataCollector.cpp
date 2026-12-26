@@ -7,18 +7,19 @@ namespace Atlas
     namespace
     {
         constexpr float kRadToDeg = 57.2957795f;
-        // Skyrim Tamriel worldspace mapping into the 1200x820 parchment canvas
-        constexpr float kWorldOriginX = 580.0f;
-        constexpr float kWorldOriginY = 450.0f;
-        constexpr float kWorldScaleX = 520.0f / 195000.0f;
-        constexpr float kWorldScaleY = 360.0f / 145000.0f;
+        // Exact Tamriel worldspace bounds matching assets/skyrim_map.webp (cells X:[-58,62], Y:[-44,52])
+        constexpr float kMinWorldX = -237568.0f;
+        constexpr float kMaxWorldX =  253952.0f;
+        constexpr float kMinWorldY = -180224.0f;
+        constexpr float kMaxWorldY =  212992.0f;
+        constexpr float kCanvasW = 1200.0f;
+        constexpr float kCanvasH = 960.0f;
 
         std::pair<float, float> WorldToCanvas(float wx, float wy)
         {
-            return {
-                kWorldOriginX + wx * kWorldScaleX,
-                kWorldOriginY - wy * kWorldScaleY
-            };
+            const float nx = (wx - kMinWorldX) / (kMaxWorldX - kMinWorldX);
+            const float ny = (kMaxWorldY - wy) / (kMaxWorldY - kMinWorldY);
+            return { nx * kCanvasW, ny * kCanvasH };
         }
     }
 

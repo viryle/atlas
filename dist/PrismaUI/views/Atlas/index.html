@@ -222,96 +222,42 @@
   <div class="app-root">
     <div class="workspace">
       <main id="map-viewport">
-        <svg id="skyrim-svg" viewBox="0 0 1200 820" preserveAspectRatio="xMidYMid slice">
+        <svg id="skyrim-svg" viewBox="0 0 1200 960" preserveAspectRatio="xMidYMid slice">
           <defs>
             <filter id="parchment-grain" x="0%" y="0%" width="100%" height="100%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.032" numOctaves="5" seed="17" result="noise" />
-              <feColorMatrix type="matrix" values="0 0 0 0 0.70 0 0 0 0 0.54 0 0 0 0 0.34 0 0 0 0.17 0" in="noise" result="coloredNoise" />
+              <feTurbulence type="fractalNoise" baseFrequency="0.032" numOctaves="4" seed="17" result="noise" />
+              <feColorMatrix type="matrix" values="0 0 0 0 0.70 0 0 0 0 0.54 0 0 0 0 0.34 0 0 0 0.14 0" in="noise" result="coloredNoise" />
               <feComposite operator="over" in="coloredNoise" in2="SourceGraphic" />
-            </filter>
-            <filter id="ink-edge">
-              <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="4" result="turb" />
-              <feDisplacementMap in="SourceGraphic" in2="turb" scale="2.6" xChannelSelector="R" yChannelSelector="G" />
             </filter>
             <radialGradient id="parchment-bg" cx="50%" cy="48%" r="65%">
               <stop offset="0%" stop-color="#f2e4c7" />
               <stop offset="55%" stop-color="#e5ce9f" />
-              <stop offset="88%" stop-color="#d0b17d" />
               <stop offset="100%" stop-color="#b7915b" />
             </radialGradient>
-            <linearGradient id="sea-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#a5b2a8" stop-opacity="0.72" />
-              <stop offset="55%" stop-color="#b7bfb0" stop-opacity="0.56" />
-              <stop offset="100%" stop-color="#d5c6a3" stop-opacity="0.18" />
-            </linearGradient>
-            <linearGradient id="snow-tint" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#f8f5ec" stop-opacity="0.58" />
-              <stop offset="100%" stop-color="#e6d6b8" stop-opacity="0.04" />
-            </linearGradient>
-            <pattern id="sea-waves" width="44" height="18" patternUnits="userSpaceOnUse">
-              <path d="M 2 9 Q 11 5, 20 9 T 38 9" fill="none" stroke="#5a6a64" stroke-width="0.9" stroke-opacity="0.34" />
-            </pattern>
-            <pattern id="marsh-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-              <path d="M 2 10 L 8 10 M 10 5 L 14 5" stroke="#5d6245" stroke-width="0.9" stroke-opacity="0.35" />
-            </pattern>
             <filter id="marker-shadow" x="-40%" y="-40%" width="180%" height="180%">
-              <feDropShadow dx="0" dy="1.4" stdDeviation="1.1" flood-color="#241407" flood-opacity="0.48" />
+              <feDropShadow dx="0" dy="1.4" stdDeviation="1.1" flood-color="#241407" flood-opacity="0.52" />
             </filter>
           </defs>
 
-          <!-- World Map -->
+          <!-- World Map (100% Coordinate-Exact 4K xLODGen Parchment Base) -->
           <g id="map-world">
-            <rect x="-300" y="-250" width="1800" height="1320" fill="url(#parchment-bg)" filter="url(#parchment-grain)" />
-            <g stroke="#7c5b34" stroke-opacity="0.14" stroke-width="0.8" fill="none">
-              <line x1="0" y1="150" x2="1200" y2="150" /><line x1="0" y1="350" x2="1200" y2="350" />
-              <line x1="0" y1="550" x2="1200" y2="550" /><line x1="0" y1="730" x2="1200" y2="730" />
-              <line x1="200" y1="0" x2="200" y2="820" /><line x1="450" y1="0" x2="450" y2="820" />
-              <line x1="700" y1="0" x2="700" y2="820" /><line x1="950" y1="0" x2="950" y2="820" />
+            <rect x="-400" y="-400" width="2000" height="1760" fill="#c7ac7d" />
+            <image href="assets/skyrim_map.webp" x="0" y="0" width="1200" height="960" preserveAspectRatio="none" />
+            <g id="layer-borders" fill="none" stroke="#8b231a" stroke-width="1.35" stroke-dasharray="5 4.5" stroke-opacity="0.48"></g>
+            <g id="layer-hold-labels" fill="#3c2410" fill-opacity="0.68" text-anchor="middle" pointer-events="none">
+              <text x="340" y="295" font-size="14" letter-spacing="3" class="small-caps">Haafingar</text>
+              <text x="475" y="340" font-size="13" letter-spacing="2.5" class="small-caps">Hjaalmarch</text>
+              <text x="645" y="295" font-size="13" letter-spacing="3" class="small-caps">The Pale</text>
+              <text x="855" y="275" font-size="13" letter-spacing="2.5" class="small-caps">Winterhold</text>
+              <text x="235" y="540" font-size="14" letter-spacing="3" class="small-caps">The Reach</text>
+              <text x="580" y="495" font-size="16" letter-spacing="4" class="small-caps">Whiterun</text>
+              <text x="900" y="475" font-size="14" letter-spacing="3" class="small-caps">Eastmarch</text>
+              <text x="485" y="725" font-size="14" letter-spacing="3" class="small-caps">Falkreath</text>
+              <text x="920" y="730" font-size="14" letter-spacing="3" class="small-caps">The Rift</text>
+              <text x="600" y="135" font-size="16" letter-spacing="6" font-style="italic" fill="#3a4c47" fill-opacity="0.65">SEA OF GHOSTS</text>
             </g>
-            <path d="M -120 -120 L 1320 -120 L 1320 235 C 1220 225, 1140 245, 1080 225 C 1030 210, 995 190, 955 182 C 920 175, 900 135, 868 142 C 835 150, 815 190, 775 182 C 730 172, 690 142, 640 156 C 590 170, 560 150, 520 165 C 478 180, 460 222, 415 215 C 375 208, 355 162, 315 170 C 278 178, 260 220, 215 208 C 172 196, 130 238, 70 232 C 15 225, -45 250, -120 245 Z" fill="url(#sea-grad)" />
-            <path d="M -120 -120 L 1320 -120 L 1320 235 C 1220 225, 1140 245, 1080 225 C 1030 210, 995 190, 955 182 C 920 175, 900 135, 868 142 C 835 150, 815 190, 775 182 C 730 172, 690 142, 640 156 C 590 170, 560 150, 520 165 C 478 180, 460 222, 415 215 C 375 208, 355 162, 315 170 C 278 178, 260 220, 215 208 C 172 196, 130 238, 70 232 C 15 225, -45 250, -120 245 Z" fill="url(#sea-waves)" />
-            <path d="M -80 242 C 15 238, 65 232, 120 228 C 175 224, 198 198, 232 208 C 272 220, 285 175, 322 170 C 362 164, 378 210, 418 215 C 462 220, 480 178, 522 165 C 562 152, 592 170, 640 156 C 690 142, 730 172, 775 182 C 815 190, 835 150, 868 142 C 900 135, 920 175, 955 182 C 995 190, 1030 210, 1080 225 C 1140 245, 1220 225, 1280 235" fill="none" stroke="#4f3720" stroke-width="2.1" filter="url(#ink-edge)" />
-            <path d="M 460 175 Q 680 140, 960 185 L 980 310 Q 750 320, 540 295 Z" fill="url(#snow-tint)" />
-            <path d="M 355 230 Q 445 215, 495 275 Q 480 340, 395 335 Q 340 315, 355 230 Z" fill="url(#marsh-dots)" />
-            <path d="M 428 575 C 455 560, 505 568, 524 590 C 538 606, 512 630, 476 626 C 440 622, 412 595, 428 575 Z" fill="#9aa99e" fill-opacity="0.68" stroke="#534230" stroke-width="1.2" />
-            <path d="M 885 600 C 920 582, 982 586, 1004 612 C 1018 630, 988 656, 945 654 C 902 652, 868 622, 885 600 Z" fill="#9aa99e" fill-opacity="0.68" stroke="#534230" stroke-width="1.2" />
-            <g fill="none" stroke="#758881" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.78">
-              <path d="M 520 590 C 550 572, 565 548, 588 525 C 618 495, 645 452, 682 428 C 735 394, 792 385, 845 362 C 888 342, 922 315, 948 258" />
-              <path d="M 185 480 C 218 450, 232 405, 268 370 C 300 338, 326 290, 344 218" />
-              <path d="M 412 378 C 425 330, 442 280, 456 212" />
-              <path d="M 890 612 C 858 560, 846 502, 868 446 C 885 402, 912 372, 932 328" />
-            </g>
-            <g id="forests-layer" pointer-events="none"></g>
-            <g id="mountains-layer" stroke="#4f3721" fill="#d9c39a" stroke-width="1.15" stroke-linejoin="round" pointer-events="none"></g>
-            <g id="layer-borders" fill="none" stroke="#8b231a" stroke-width="1.25" stroke-dasharray="5 4.5" stroke-opacity="0.5">
-              <path d="M 332 215 L 365 340 L 295 390" /><path d="M 295 390 L 340 500 L 315 620" />
-              <path d="M 485 182 L 505 335 L 430 390" /><path d="M 340 500 L 460 545 L 615 535 L 705 465 L 690 365 L 505 335" />
-              <path d="M 615 535 L 665 655 L 650 748" /><path d="M 730 175 L 718 310 L 690 365" />
-              <path d="M 718 310 L 845 300 L 975 268" /><path d="M 705 465 L 820 505 L 955 495 L 1105 510" />
-            </g>
-            <g id="layer-hold-labels" fill="#4f3218" fill-opacity="0.65" text-anchor="middle" pointer-events="none">
-              <text x="240" y="295" font-size="14" letter-spacing="3" class="small-caps">Haafingar</text>
-              <text x="415" y="305" font-size="13" letter-spacing="2.5" class="small-caps">Hjaalmarch</text>
-              <text x="615" y="258" font-size="13" letter-spacing="3" class="small-caps">The Pale</text>
-              <text x="845" y="235" font-size="13" letter-spacing="2.5" class="small-caps">Winterhold</text>
-              <text x="210" y="515" font-size="14" letter-spacing="3" class="small-caps">The Reach</text>
-              <text x="530" y="425" font-size="16" letter-spacing="4" class="small-caps">Whiterun</text>
-              <text x="920" y="420" font-size="14" letter-spacing="3" class="small-caps">Eastmarch</text>
-              <text x="465" y="672" font-size="14" letter-spacing="3" class="small-caps">Falkreath</text>
-              <text x="900" y="688" font-size="14" letter-spacing="3" class="small-caps">The Rift</text>
-              <text x="545" y="96" font-size="16" letter-spacing="6" font-style="italic" fill="#465854" fill-opacity="0.58">SEA OF GHOSTS</text>
-            </g>
-            <g id="layer-roads" fill="none" stroke="#6f4824" stroke-width="1.65" stroke-dasharray="4.5 3.5" stroke-linecap="round" stroke-opacity="0.68">
-              <path d="M 285 215 Q 268 250, 260 272 Q 332 308, 410 342 Q 485 385, 575 452" />
-              <path d="M 260 272 Q 212 360, 198 430 Q 178 468, 152 486" />
-              <path d="M 575 452 Q 465 446, 365 456 Q 262 470, 152 486" />
-              <path d="M 575 452 Q 570 505, 562 536 Q 552 585, 535 612 Q 485 636, 442 642" />
-              <path d="M 535 612 Q 648 615, 738 594 Q 845 592, 1004 612" />
-              <path d="M 575 452 Q 690 426, 795 382 Q 870 356, 922 332" />
-              <path d="M 922 332 Q 885 265, 868 175" /><path d="M 922 332 Q 770 250, 622 182" />
-              <path d="M 922 332 Q 960 442, 982 525 Q 1002 572, 1004 612" />
-            </g>
-            <g transform="translate(995, 92)" opacity="0.76" pointer-events="none">
+            <g id="layer-roads" fill="none" stroke="#6f4824" stroke-width="1.5" stroke-dasharray="4.5 3.5" stroke-linecap="round" stroke-opacity="0.55"></g>
+            <g transform="translate(1070, 115)" opacity="0.82" pointer-events="none">
               <circle cx="0" cy="0" r="36" fill="none" stroke="#4f3720" stroke-width="1.2" />
               <circle cx="0" cy="0" r="30" fill="none" stroke="#4f3720" stroke-width="0.6" stroke-dasharray="2 3" />
               <polygon points="0,-45 7,-7 0,-13 -7,-7" fill="#8b231a" stroke="#3c1b0e" stroke-width="0.8" />
@@ -554,9 +500,11 @@
     };
 
     function mapToWorldCoords(mx, my) {
+      const minWorldX = -237568.0, spanX = 491520.0;
+      const minWorldY = -180224.0, spanY = 393216.0;
       return {
-        x: Math.round(((mx - 580) / 520) * 195000),
-        y: Math.round(((450 - my) / 360) * 145000)
+        x: Math.round(minWorldX + (mx / 1200.0) * spanX),
+        y: Math.round(minWorldY + (1.0 - my / 960.0) * spanY)
       };
     }
 
@@ -612,7 +560,7 @@
       localFloor: 'main',
       ghostOtherFloors: true,
       sidebarOpen: true,
-      panX: 0, panY: 0, zoom: 1, minZoom: 0.78, maxZoom: 3.4,
+      panX: 0, panY: 0, zoom: 1, minZoom: 0.78, maxZoom: 5.0,
       activeTab: 'quests',
       questFilter: 'all',
       enabledTypes: new Set(LOCATION_TYPES.map(t => t.id)),
@@ -667,19 +615,6 @@
     function getLocationById(id) { return LOCATIONS.find(l => l.id === id); }
     function distanceToPlayer(pt) { return Math.hypot(pt.x - state.player.x, pt.y - state.player.y); }
     function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
-
-    function renderTerrainDetails() {
-      const ranges = [
-        { x: 675, y: 535, s: 2.0 }, { x: 645, y: 548, s: 1.45 }, { x: 706, y: 545, s: 1.5 },
-        { x: 350, y: 715, s: 1.2 }, { x: 515, y: 718, s: 1.35 }, { x: 670, y: 710, s: 1.35 },
-        { x: 855, y: 715, s: 1.2 }, { x: 132, y: 428, s: 1.4 }, { x: 116, y: 495, s: 1.35 },
-        { x: 1062, y: 425, s: 1.4 }, { x: 1058, y: 505, s: 1.35 }, { x: 655, y: 325, s: 1.3 }, { x: 810, y: 275, s: 1.2 }
-      ];
-      document.getElementById('mountains-layer').innerHTML = ranges.map(m => {
-        const w = 18 * m.s, h = 15 * m.s;
-        return `<g transform="translate(${m.x},${m.y})"><path d="M ${-w} ${h*0.4} L 0 ${-h} L ${w} ${h*0.4} Q 0 ${h*0.18} ${-w} ${h*0.4} Z" fill="#d7be92" stroke="#5a3f24" stroke-width="1.1"/><path d="M 0 ${-h} L ${w*0.22} ${h*0.24} L ${w} ${h*0.4} Z" fill="#8f6d45" fill-opacity="0.45" stroke="none"/></g>`;
-      }).join('');
-    }
 
     function markerIconSvg(loc) {
       const bg = loc.type === 'dragon_lair' ? '#6e1911' : (loc.discovered ? '#26180d' : '#856e52');
@@ -949,7 +884,7 @@
     }
     function panToMapPoint(mx, my, z = Math.max(state.zoom, 1.75)) {
       state.zoom = Math.min(state.maxZoom, Math.max(state.minZoom, z));
-      state.panX = 600 - mx * state.zoom; state.panY = 410 - my * state.zoom;
+      state.panX = 600 - mx * state.zoom; state.panY = 480 - my * state.zoom;
       applyTransform(true);
     }
     function selectLocation(id, shouldPan) {
@@ -1094,8 +1029,8 @@
       document.getElementById('search-input').value = ''; state.searchQuery = '';
       document.getElementById('clear-search-btn').classList.add('hidden'); renderAll();
     });
-    document.getElementById('btn-zoom-in').addEventListener('click', () => panToMapPoint((600 - state.panX) / state.zoom, (410 - state.panY) / state.zoom, state.zoom * 1.3));
-    document.getElementById('btn-zoom-out').addEventListener('click', () => panToMapPoint((600 - state.panX) / state.zoom, (410 - state.panY) / state.zoom, state.zoom / 1.3));
+    document.getElementById('btn-zoom-in').addEventListener('click', () => panToMapPoint((600 - state.panX) / state.zoom, (480 - state.panY) / state.zoom, state.zoom * 1.3));
+    document.getElementById('btn-zoom-out').addEventListener('click', () => panToMapPoint((600 - state.panX) / state.zoom, (480 - state.panY) / state.zoom, state.zoom / 1.3));
     document.getElementById('btn-reset-view').addEventListener('click', () => { state.zoom = 1; state.panX = 0; state.panY = 0; applyTransform(true); });
     document.getElementById('btn-center-player').addEventListener('click', () => panToMapPoint(state.player.x, state.player.y, 1.85));
     document.getElementById('pop-close').addEventListener('click', () => { document.getElementById('location-popover').classList.add('hidden'); state.selectedLocationId = null; renderMarkers(); });
@@ -1121,7 +1056,6 @@
     document.getElementById('clear-all-pins-btn').addEventListener('click', () => { state.waypoints = []; state.activeCompassPinId = null; SkyrimMapBridge.setCompassTarget(null); SkyrimMapBridge.saveWaypoints([], null); renderAll(); });
 
     function renderAll() { renderMarkers(); renderQuestArrows(); renderWaypoints(); renderPlayer(); if (state.mapMode === 'local') renderLocalMap(); renderSidebar(); }
-    renderTerrainDetails();
     renderAll();
     applyTransform(false);
   </script>
