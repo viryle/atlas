@@ -25,6 +25,7 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(CommonLibSSE)
+include("${commonlibsse_SOURCE_DIR}/cmake/CommonLibSSE.cmake")
 
 set(headers
     src/PCH.h
@@ -44,8 +45,10 @@ set(sources
 )
 
 add_commonlibsse_plugin(${PROJECT_NAME}
+    NAME "${PROJECT_NAME}"
     AUTHOR "viryle"
     SOURCES ${headers} ${sources}
+    USE_ADDRESS_LIBRARY
 )
 
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
