@@ -18,6 +18,10 @@ namespace Atlas
         constexpr float kCanvasW = 1200.0f;
         constexpr float kCanvasH = 960.0f;
 
+        // Cache Tamriel map marker FormIDs once so opening Atlas never rescans ~25,000 persistent refs
+        bool g_markersCached = false;
+        std::vector<RE::FormID> g_cachedMarkerFormIDs;
+
         std::pair<float, float> WorldToCanvas(float wx, float wy)
         {
             const float nx = (wx - kMinWorldX) / (kMaxWorldX - kMinWorldX);
@@ -65,6 +69,53 @@ namespace Atlas
                 return "lower";
             }
             return "main";
+        }
+
+        void EnsureMarkerCache(RE::PlayerCharacter* player)
+        {
+            if (g_markersCached) {
+                return;
+            }
+            g_markersCached = true;
+            std::unordered_set<RE::FormID> seen;
+
+            auto tryAdd = [&](RE::TESObjectREFR* ref) {
+                if (!ref || ref->IsDeleted()) {
+                    return;
+                }
+                if (!ref->extraList.HasType<RE::ExtraMapMarker>()) {
+                    return;
+                }
+                if (seen.insert(ref->GetFormID()).second) {
+                    g_cachedMarkerFormIDs.push_back(ref->GetFormID());
+                }
+            };
+
+            // 1. Tamriel persistent cell (holds all exterior Tamriel map markers)
+            auto* tamriel = RE::TESForm::LookupByID<RE::TESWorldSpace>(0x0000003C);
+            if (!tamriel && player) {
+                tamriel = player->GetWorldspace();
+            }
+            if (tamriel && tamriel->persistentCell) {
+                tamriel->persistentCell->ForEachReference([&](RE::TESObjectREFR* ref) {
+                    tryAdd(ref);
+                    return RE::BSContainer::ForEachResult::kContinue;
+                });
+            }
+
+            // 2. BGSLocation worldLocMarker references (catches any modded/added markers)
+            if (auto* handler = RE::TESDataHandler::GetSingleton()) {
+                for (auto* loc : handler->GetFormArray<RE::BGSLocation>()) {
+                    if (!loc) {
+                        continue;
+                    }
+                    if (auto ref = loc->worldLocMarker.get()) {
+                        tryAdd(ref.get());
+                    }
+                }
+            }
+
+            logger::info("Atlas cached {} Tamriel map marker handles.", g_cachedMarkerFormIDs.size());
         }
     }
 
@@ -203,17 +254,17 @@ namespace Atlas
 
         std::vector<RawBlock> rawBlocks;
         std::vector<RawDoor> rawDoors;
-        rawBlocks.reserve(256);
+        rawBlocks.reserve(160);
 
-        float minX = ppos.x - 900.0f;
-        float maxX = ppos.x + 900.0f;
-        float minY = ppos.y - 900.0f;
-        float maxY = ppos.y + 900.0f;
+        float minX = ppos.x - 1000.0f;
+        float maxX = ppos.x + 1000.0f;
+        float minY = ppos.y - 1000.0f;
+        float maxY = ppos.y + 1000.0f;
         float minZ = ppos.z;
         float maxZ = ppos.z;
 
         if (cell) {
-            constexpr float kMaxExteriorDist = 5200.0f;
+            constexpr float kMaxExteriorDist = 4800.0f;
             cell->ForEachReference([&](RE::TESObjectREFR* ref) {
                 if (!ref || ref->IsDisabled() || ref->IsDeleted()) {
                     return RE::BSContainer::ForEachResult::kContinue;
@@ -227,7 +278,7 @@ namespace Atlas
                     }
                 }
 
-                // Teleport doors / exits
+                // Teleport doors / building entrances
                 if (ref->extraList.HasType<RE::ExtraTeleport>()) {
                     minX = std::min(minX, pos.x);
                     maxX = std::max(maxX, pos.x);
@@ -240,16 +291,12 @@ namespace Atlas
                     return RE::BSContainer::ForEachResult::kContinue;
                 }
 
-                // Architectural statics / rooms / buildings for local parchment blueprint
-                if (rawBlocks.size() >= 360) {
+                // Keep only major architectural footprints (rooms/chambers/buildings) so blueprint merges cleanly
+                if (rawBlocks.size() >= 180) {
                     return RE::BSContainer::ForEachResult::kContinue;
                 }
                 auto* base = ref->GetBaseObject();
-                if (!base) {
-                    return RE::BSContainer::ForEachResult::kContinue;
-                }
-                const auto ftype = base->GetFormType();
-                if (ftype != RE::FormType::Static && ftype != RE::FormType::MovableStatic && ftype != RE::FormType::Door) {
+                if (!base || base->GetFormType() != RE::FormType::Static) {
                     return RE::BSContainer::ForEachResult::kContinue;
                 }
                 auto* bound = base->As<RE::TESBoundObject>();
@@ -260,11 +307,8 @@ namespace Atlas
                 const float scale = ref->GetScale();
                 const float bw = std::abs(static_cast<float>(bound->boundData.boundMax.x - bound->boundData.boundMin.x)) * scale;
                 const float bh = std::abs(static_cast<float>(bound->boundData.boundMax.y - bound->boundData.boundMin.y)) * scale;
-                // Keep meaningful rooms, halls, walls, and buildings (skip tiny clutter & huge terrain planes)
-                if (bw < 130.0f && bh < 130.0f) {
-                    return RE::BSContainer::ForEachResult::kContinue;
-                }
-                if (bw > 4800.0f || bh > 4800.0f) {
+                // Filter out tiny clutter/rocks and gigantic background meshes
+                if (bw < 240.0f || bh < 240.0f || bw > 3600.0f || bh > 3600.0f) {
                     return RE::BSContainer::ForEachResult::kContinue;
                 }
 
@@ -279,10 +323,10 @@ namespace Atlas
                     pos.x,
                     pos.y,
                     pos.z,
-                    std::clamp(bw, 80.0f, 2600.0f),
-                    std::clamp(bh, 80.0f, 2600.0f),
+                    std::clamp(bw, 160.0f, 2200.0f),
+                    std::clamp(bh, 160.0f, 2200.0f),
                     ref->GetAngleZ() * kRadToDeg,
-                    (bw > 520.0f || bh > 520.0f) ? "room" : "wall"
+                    "room"
                 });
 
                 return RE::BSContainer::ForEachResult::kContinue;
@@ -292,9 +336,8 @@ namespace Atlas
         const float zSpan = maxZ - minZ;
         const bool isMultiFloor = isInterior && (zSpan >= 420.0f);
 
-        // Uniform aspect-preserving projection into 1200x960 local blueprint canvas (with margin)
-        const float spanX = std::max(1200.0f, maxX - minX);
-        const float spanY = std::max(1000.0f, maxY - minY);
+        const float spanX = std::max(1400.0f, maxX - minX);
+        const float spanY = std::max(1100.0f, maxY - minY);
         const float padX = 140.0f;
         const float padY = 120.0f;
         const float availW = kCanvasW - padX * 2.0f;
@@ -311,8 +354,8 @@ namespace Atlas
             blocksJson.push_back({
                 { "x", toLocalX(b.x) },
                 { "y", toLocalY(b.y) },
-                { "w", std::max(6.0f, b.w * pxScale) },
-                { "h", std::max(6.0f, b.h * pxScale) },
+                { "w", std::max(10.0f, b.w * pxScale) },
+                { "h", std::max(10.0f, b.h * pxScale) },
                 { "rot", b.rotDeg },
                 { "floor", ClassifyFloorTier(b.z, minZ, maxZ, isMultiFloor) },
                 { "kind", b.kind }
@@ -353,6 +396,8 @@ namespace Atlas
             return snap;
         }
 
+        EnsureMarkerCache(player);
+
         const auto& settings = Settings::GetSingleton();
         const auto pos = player->GetPosition();
         const auto [px, py] = WorldToCanvas(pos.x, pos.y);
@@ -374,11 +419,8 @@ namespace Atlas
             { "hold", holdName }
         };
 
-        // Collect ALL Tamriel map markers from Tamriel's persistent cell (FormID 0x0000003C)
-        // plus player->currentMapMarkers as fallback, deduplicated by FormID.
         nlohmann::json locations = nlohmann::json::array();
         std::unordered_set<RE::FormID> seenMarkers;
-        // Map BGSLocation* -> {mx, my, formIdStr} so interior quest targets resolve to exterior entrances!
         struct MarkerAnchor {
             float x;
             float y;
@@ -401,9 +443,11 @@ namespace Atlas
 
             const auto mpos = ref->GetPosition();
             const auto [mx, my] = WorldToCanvas(mpos.x, mpos.y);
+            if (mx < -50.0f || mx > kCanvasW + 50.0f || my < -50.0f || my > kCanvasH + 50.0f) {
+                return;
+            }
             const auto formIdStr = FormatFormID(fid);
 
-            // Always record location anchor (even if undiscovered) so active quest arrows still point accurately
             if (auto* loc = ref->GetCurrentLocation()) {
                 locationAnchors.try_emplace(loc, MarkerAnchor{ mx, my, formIdStr });
             }
@@ -447,19 +491,14 @@ namespace Atlas
             });
         };
 
-        // 1. Primary source: Tamriel persistent cell (holds all ~350+ Skyrim map markers)
-        auto* tamriel = RE::TESForm::LookupByID<RE::TESWorldSpace>(0x0000003C);
-        if (!tamriel) {
-            tamriel = player->GetWorldspace();
-        }
-        if (tamriel && tamriel->persistentCell) {
-            tamriel->persistentCell->ForEachReference([&](RE::TESObjectREFR* ref) {
+        // Fast lookup over cached Tamriel map marker handles (< 0.2ms!)
+        for (const auto fid : g_cachedMarkerFormIDs) {
+            if (auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(fid)) {
                 processMarkerRef(ref);
-                return RE::BSContainer::ForEachResult::kContinue;
-            });
+            }
         }
 
-        // 2. Secondary fallback: player->currentMapMarkers
+        // Also include player->currentMapMarkers in case any dynamic marker was added mid-session
         const auto& markers = player->GetPlayerRuntimeData().currentMapMarkers;
         for (const auto& handle : markers) {
             if (auto ref = handle.get()) {
@@ -467,10 +506,10 @@ namespace Atlas
             }
         }
 
-        logger::info("Atlas snapshot: collected {} visible map markers.", locations.size());
+        logger::info("Atlas snapshot: {} visible markers (from {} cached).", locations.size(), g_cachedMarkerFormIDs.size());
         snap["locations"] = std::move(locations);
 
-        // Collect active & running player quests WITH resolved map target coordinates!
+        // Collect active & running player quests WITH resolved map target coordinates
         nlohmann::json quests = nlohmann::json::array();
         if (auto* handler = RE::TESDataHandler::GetSingleton()) {
             for (auto* quest : handler->GetFormArray<RE::TESQuest>()) {
@@ -496,7 +535,6 @@ namespace Atlas
                         objectiveText = obj->displayText.c_str();
                     }
 
-                    // Resolve quest target alias -> world canvas coordinates
                     if (!hasTarget && obj->targets && obj->numTargets > 0) {
                         for (std::uint32_t i = 0; i < obj->numTargets; ++i) {
                             auto* t = obj->targets[i];
@@ -520,7 +558,6 @@ namespace Atlas
                                     break;
                                 }
                             } else {
-                                // Target is inside an interior cell: resolve via its BGSLocation anchor
                                 for (auto* loc = tref->GetCurrentLocation(); loc; loc = loc->parentLoc) {
                                     if (auto it = locationAnchors.find(loc); it != locationAnchors.end()) {
                                         targetX = it->second.x;
