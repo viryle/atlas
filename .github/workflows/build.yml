@@ -15,19 +15,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup MSVC developer environment
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
-      - name: Setup Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v4
-
       - name: Cache vcpkg binary artifacts
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/vcpkg-cache
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'cmake/x64-windows-skse.cmake') }}
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'cmake/x64-windows-skse.cmake') }}
 
       - name: Configure CMake (Release)
         shell: pwsh
@@ -47,7 +39,9 @@ jobs:
         run: |
           $stage = "release-stage"
           New-Item -ItemType Directory -Force -Path "$stage/SKSE/Plugins" | Out-Null
-          Copy-Item "build/release-msvc/Atlas.dll" "$stage/SKSE/Plugins/Atlas.dll"
+          $dll = Get-ChildItem -Path "build/release-msvc" -Filter "Atlas.dll" -Recurse | Select-Object -First 1
+          if (-not $dll) { throw "Atlas.dll not found in build output!" }
+          Copy-Item $dll.FullName "$stage/SKSE/Plugins/Atlas.dll"
           Copy-Item -Recurse -Force "dist/*" "$stage/"
           Compress-Archive -Path "$stage/*" -DestinationPath "Atlas-SkyrimSE-AE.zip" -Force
 
