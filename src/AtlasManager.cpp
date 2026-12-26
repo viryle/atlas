@@ -9,19 +9,43 @@ namespace Atlas
     {
         RE::UI::Create_t* g_originalMapMenuCreator = nullptr;
 
+        // Lightweight valid RE::IMenu returned instead of vanilla MapMenu so SkyrimSE.exe
+        // never dereferences nullptr AND PlayerCamera / ImprovedCameraSE is never touched.
+        class AtlasStubMenu final : public RE::IMenu
+        {
+        public:
+            AtlasStubMenu()
+            {
+                depthPriority = 0;
+                menuFlags.reset();
+                inputContext = Context::kNone;
+            }
+
+            RE::UI_MESSAGE_RESULTS ProcessMessage(RE::UIMessage& a_message) override
+            {
+                if (a_message.type == RE::UI_MESSAGE_TYPE::kShow) {
+                    if (auto* queue = RE::UIMessageQueue::GetSingleton()) {
+                        queue->AddMessage(RE::MapMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
+                    }
+                    if (auto* tasks = SKSE::GetTaskInterface()) {
+                        tasks->AddTask([]() {
+                            auto& mgr = AtlasManager::GetSingleton();
+                            if (!mgr.IsOpen()) {
+                                mgr.Open();
+                            }
+                        });
+                    }
+                    return RE::UI_MESSAGE_RESULTS::kHandled;
+                }
+                return RE::IMenu::ProcessMessage(a_message);
+            }
+
+            void AdvanceMovie(float, std::uint32_t) override {}
+        };
+
         RE::IMenu* InterceptMapMenuCreate()
         {
-            if (auto* tasks = SKSE::GetTaskInterface()) {
-                tasks->AddTask([]() {
-                    auto& mgr = AtlasManager::GetSingleton();
-                    if (!mgr.IsOpen()) {
-                        mgr.Open();
-                    }
-                });
-            }
-            // Returning nullptr prevents vanilla MapMenu from ever opening or
-            // switching PlayerCamera into MapCamera (fixes 1st-person arms in 3rd-person bug).
-            return nullptr;
+            return new AtlasStubMenu();
         }
     }
 
